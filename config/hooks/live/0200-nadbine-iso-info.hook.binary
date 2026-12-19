@@ -1,0 +1,14 @@
+#!/bin/sh
+# binary 钩子：写入介质标识信息（桌面挂载 U 盘时显示的名称）
+set -e
+
+echo "[NadbineOS] 写入 ISO 元信息"
+
+mkdir -p binary/.disk
+
+printf 'NadbineOS 1.0 "Dorado" - amd64 - %s\n' "$(date -u '+%Y%m%d-%H:%M')" \
+    > binary/.disk/info
+
+printf 'NadbineOS\n' > binary/.disk/nadbine
+
+exit 0

@@ -1,0 +1,13 @@
+PRETTY_NAME="NadbineOS 1.0 (Dorado)"
+NAME="NadbineOS"
+VERSION_ID="1.0"
+VERSION="1.0 (Dorado)"
+VERSION_CODENAME=dorado
+ID=nadbine
+ID_LIKE=debian
+ANSI_COLOR="0;38;2;91;140;255"
+HOME_URL="https://nadbineos.org/"
+SUPPORT_URL="https://nadbineos.org/support"
+BUG_REPORT_URL="https://nadbineos.org/issues"
+PRIVACY_POLICY_URL="https://nadbineos.org/privacy"
+DEBIAN_CODENAME=trixie

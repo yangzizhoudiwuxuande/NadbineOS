@@ -1,0 +1,27 @@
+# NadbineOS ISO 构建容器（Debian 13 / trixie）
+# 用于在非 Debian 主机（如 macOS）上构建 ISO
+FROM debian:trixie-slim
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    LC_ALL=C.UTF-8
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        live-build \
+        debootstrap \
+        xorriso \
+        isolinux \
+        syslinux-common \
+        syslinux-efi \
+        grub-efi-amd64-bin \
+        grub-pc-bin \
+        mtools \
+        dosfstools \
+        squashfs-tools \
+        rsync \
+        python3 \
+        ca-certificates \
+        git \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+CMD ["./build.sh"]

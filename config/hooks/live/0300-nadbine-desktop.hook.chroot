@@ -1,0 +1,35 @@
+#!/bin/sh
+# chroot 钩子：桌面默认值与首次启动体验
+set -e
+
+echo "[NadbineOS] 应用桌面默认值"
+
+# ---------------------------------------------------------------- dconf 系统库
+if command -v dconf >/dev/null 2>&1; then
+    dconf update >/dev/null 2>&1 || true
+fi
+
+# ---------------------------------------------------------------- 欢迎/初始设置
+# live 镜像不需要 GNOME 初始设置向导（已由 /etc/xdg/autostart 覆盖隐藏），
+# 这里再禁用其一次性服务，避免首次登录弹出向导。
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl disable gnome-initial-setup-first-login.service >/dev/null 2>&1 || true
+fi
+rm -f /usr/share/xdg/autostart/gnome-initial-setup-first-login.desktop 2>/dev/null || true
+
+# ---------------------------------------------------------------- live 用户
+# live-config 会创建 user/live 账号；为其补齐桌面骨架文件
+if [ -d /etc/skel ]; then
+    if [ -f /etc/skel/.config/autostart/fcitx5.desktop ] && [ -d /home/user ]; then
+        mkdir -p /home/user/.config/autostart
+        cp -f /etc/skel/.config/autostart/fcitx5.desktop /home/user/.config/autostart/ || true
+        chown -R 1000:1000 /home/user 2>/dev/null || true
+    fi
+fi
+
+# ---------------------------------------------------------------- 字体缓存
+if command -v fc-cache >/dev/null 2>&1; then
+    fc-cache -f >/dev/null 2>&1 || true
+fi
+
+echo "[NadbineOS] 桌面默认值应用完成"

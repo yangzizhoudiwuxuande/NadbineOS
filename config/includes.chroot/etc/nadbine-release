@@ -1,0 +1,5 @@
+NadbineOS 1.0 "Dorado"
+Base: Debian GNU/Linux 13 (trixie)
+Architecture: amd64
+Build: NadbineOS Build System
+Homepage: https://nadbineos.org/

@@ -1,0 +1,17 @@
+#!/bin/sh
+# NadbineOS 通用构建配置（live-build 会 source 本文件）
+# 说明：此处只放「所有阶段通用」的变量，阶段专属变量见 bootstrap/chroot/binary。
+
+# ---------------------------------------------------------------- 镜像标识
+LB_IMAGE_NAME="nadbineos"
+LB_ISO_APPLICATION="NadbineOS 1.0 (Dorado) - Debian 13 based GNU/Linux"
+LB_ISO_PREPARER="NadbineOS Build System"
+LB_ISO_PUBLISHER="NadbineOS Project"
+LB_ISO_VOLUME="NADBINEOS"
+
+# ---------------------------------------------------------------- APT 行为
+LB_UPDATE="true"                 # 构建过程中刷新索引
+LB_APT_RECOMMENDS="true"         # 安装 Recommends，保证 GNOME 体验完整
+LB_APT_INDICES="false"           # ISO 内不保留 Packages 索引，减小体积
+LB_APT_SOURCE_ARCHIVES="false"   # 不把 deb-src 写入系统
+LB_SECURITY="true"               # 启用 security.debian.org

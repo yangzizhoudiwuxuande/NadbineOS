@@ -1,0 +1,42 @@
+#!/bin/sh
+# chroot 钩子：应用 NadbineOS 品牌（Plymouth 主题、GRUB 默认项、图标缓存）
+set -e
+
+echo "[NadbineOS] 应用品牌资源"
+
+BRANDING=/usr/share/nadbine/branding
+WALLPAPER_DIR=/usr/share/backgrounds/nadbine
+
+mkdir -p "$WALLPAPER_DIR" "$BRANDING" /etc/plymouth
+
+# 壁纸若由 tools/gen-assets.py 生成则已就位，这里做一次兜底拷贝
+for f in wallpaper.png wallpaper-1080p.png; do
+    if [ -f "$BRANDING/$f" ] && [ ! -f "$WALLPAPER_DIR/$f" ]; then
+        cp -f "$BRANDING/$f" "$WALLPAPER_DIR/$f"
+    fi
+done
+
+# ---------------------------------------------------------------- Plymouth
+if [ -x /usr/sbin/plymouth-set-default-theme ] || command -v plymouth-set-default-theme >/dev/null 2>&1; then
+    cat > /etc/plymouth/plymouthd.conf <<'EOF'
+[Daemon]
+Theme=nadbine
+ShowDelay=0
+DeviceTimeout=8
+EOF
+    if command -v update-initramfs >/dev/null 2>&1; then
+        update-initramfs -u -k all >/dev/null 2>&1 || echo "[NadbineOS] 更新 initramfs 失败，不影响构建"
+    fi
+fi
+
+# ---------------------------------------------------------------- GRUB
+if command -v update-grub >/dev/null 2>&1; then
+    update-grub >/dev/null 2>&1 || true
+fi
+
+# ---------------------------------------------------------------- 图标缓存
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
+fi
+
+echo "[NadbineOS] 品牌资源应用完成"

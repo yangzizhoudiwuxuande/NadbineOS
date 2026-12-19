@@ -1,0 +1,31 @@
+#!/bin/sh
+# chroot 钩子：中文语言环境、时区、输入法
+set -e
+
+echo "[NadbineOS] 配置中文语言环境"
+
+# ---------------------------------------------------------------- locale
+if [ -f /etc/locale.gen ]; then
+    sed -i -e 's/^# *\(zh_CN.UTF-8 UTF-8\)/\1/' \
+           -e 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+    locale-gen >/dev/null 2>&1 || true
+fi
+
+cat > /etc/default/locale <<'EOF'
+LANG=zh_CN.UTF-8
+LANGUAGE=zh_CN:zh:en
+LC_TIME=zh_CN.UTF-8
+LC_PAPER=zh_CN.UTF-8
+LC_NAME=zh_CN.UTF-8
+EOF
+
+# ---------------------------------------------------------------- 时区
+printf 'Asia/Shanghai\n' > /etc/timezone
+ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
+
+# ---------------------------------------------------------------- 输入法
+if command -v im-config >/dev/null 2>&1; then
+    im-config -n fcitx5 >/dev/null 2>&1 || true
+fi
+
+echo "[NadbineOS] 语言环境配置完成"

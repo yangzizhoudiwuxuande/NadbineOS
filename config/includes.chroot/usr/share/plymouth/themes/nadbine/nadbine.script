@@ -1,0 +1,40 @@
+# NadbineOS Plymouth 启动画面（script 插件）
+# 素材：background.png（背景）、logo.png（品牌标识，均由 tools/gen-assets.py 生成）
+
+screen_width = Window.GetWidth();
+screen_height = Window.GetHeight();
+
+# ---------------------------------------------------------------- 背景
+background = Image("background.png").Scale(screen_width, screen_height);
+background_sprite = Sprite(background);
+background_sprite.SetZ(-100);
+
+# ---------------------------------------------------------------- 标识
+logo = Image("logo.png");
+logo_sprite = Sprite(logo);
+logo_sprite.SetX(Window.GetWidth() / 2 - logo.GetWidth() / 2);
+logo_sprite.SetY(Window.GetHeight() / 2 - logo.GetHeight() / 2);
+
+# ---------------------------------------------------------------- 启动消息
+message_sprite = Sprite();
+message_sprite.SetPosition(Window.GetWidth() / 2, Window.GetHeight() * 3 / 4, 10000);
+
+fun message_callback(text) {
+    message_sprite.SetImage(Image.Text(text, 0.72, 0.78, 0.95));
+}
+
+# ---------------------------------------------------------------- 进度提示
+# 用一行随时间淡入淡出的文字代替进度条，保持极简风格
+progress_sprite = Sprite();
+progress_sprite.SetPosition(Window.GetWidth() / 2, Window.GetHeight() * 3 / 4 + 34, 10000);
+
+fun progress_callback(duration, progress) {
+    if (progress >= 0 && progress < 1) {
+        text = "正在启动 NadbineOS " + Math.NumberToString(Math.Floor(progress * 100)) + "%";
+        img = Image.Text(text, 0.45, 0.52, 0.72);
+        progress_sprite.SetImage(img);
+    }
+}
+
+Plymouth.SetMessageFunction(message_callback);
+Plymouth.SetBootProgressFunction(progress_callback);

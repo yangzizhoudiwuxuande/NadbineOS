@@ -1,0 +1,18 @@
+#!/bin/sh
+# chroot 钩子：收尾清理，控制 ISO 体积
+set -e
+
+echo "[NadbineOS] 清理构建残留"
+
+# 包缓存与索引
+apt-get -y clean >/dev/null 2>&1 || true
+rm -rf /var/cache/apt/archives/*.deb
+rm -rf /tmp/* /var/tmp/*
+
+# 日志置空（保留文件本身，避免部分服务启动失败）
+find /var/log -type f -size +0 -exec truncate -s 0 {} \; 2>/dev/null || true
+
+# 文档与手册的额外语言包（保留中英文）
+find /usr/share/doc -type f -name '*.gz' -delete 2>/dev/null || true
+
+echo "[NadbineOS] 清理完成"

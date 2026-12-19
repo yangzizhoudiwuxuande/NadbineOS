@@ -1,0 +1,9 @@
+# GDM 登录界面品牌化（由 NadbineOS 提供）
+[org/gnome/desktop/background]
+picture-uri='file:///usr/share/backgrounds/nadbine/wallpaper-1080p.png'
+picture-options='zoom'
+primary-color='#0b1024'
+
+[org/gnome/login-screen]
+banner-message-enable=false
+disable-restart-buttons=false

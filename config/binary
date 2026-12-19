@@ -1,0 +1,12 @@
+#!/bin/sh
+# binary 阶段：可引导介质
+LB_BINARY_IMAGES="iso-hybrid"           # 同时支持光盘与 U 盘启动
+LB_BOOTLOADERS="syslinux grub-efi"      # BIOS: isolinux/syslinux；UEFI: GRUB
+LB_DEBIAN_INSTALLER="none"              # live 镜像内不含安装器
+LB_MEMTEST="none"
+
+# 内核启动参数：
+#   boot=live    live-boot 接管启动
+#   components   启用 live-config 自动配置
+#   places=zh_CN.UTF-8 / timezone / keyboard-layouts  为 live-config 的运行时参数
+LB_BOOTAPPEND_LIVE="boot=live components quiet splash locales=zh_CN.UTF-8 keyboard-layouts=us,cn timezone=Asia/Shanghai noeject noprompt"

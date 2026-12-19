@@ -1,0 +1,21 @@
+# NadbineOS 桌面层：GNOME（Debian 13 默认桌面，Wayland）
+task-gnome-desktop
+gdm3
+gnome-shell-extension-manager
+gnome-tweaks
+gnome-system-monitor
+gnome-disk-utility
+gnome-calculator
+gnome-text-editor
+gnome-clocks
+gnome-weather
+file-roller
+eog
+evince
+loupe
+xdg-user-dirs
+xdg-user-dirs-gtk
+firefox-esr
+fonts-noto-core
+fonts-noto-color-emoji
+fonts-liberation2

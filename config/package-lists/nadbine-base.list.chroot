@@ -1,0 +1,52 @@
+# NadbineOS 基础层：内核、固件、live 运行时与常用命令行工具
+linux-image-amd64
+firmware-linux
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+firmware-brcm80211
+firmware-misc-nonfree
+
+# live 系统运行时
+live-boot
+live-config
+live-config-systemd
+squashfs-tools
+plymouth
+plymouth-themes
+
+# 系统基础
+sudo
+locales
+console-setup
+keyboard-configuration
+tzdata
+systemd-timesyncd
+ca-certificates
+gnupg
+curl
+wget
+nano
+vim-tiny
+less
+htop
+bash-completion
+rsync
+unzip
+zip
+p7zip-full
+git
+python3
+nftables
+parted
+
+# 网络与硬件
+network-manager
+network-manager-gnome
+bluez
+rfkill
+pciutils
+usbutils
+laptop-detect
+ntfs-3g
+exfatprogs

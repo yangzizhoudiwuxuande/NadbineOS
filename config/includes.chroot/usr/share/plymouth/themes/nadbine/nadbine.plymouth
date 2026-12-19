@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=NadbineOS
+Description=NadbineOS boot splash (orbit mark)
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/nadbine
+ScriptFile=/usr/share/plymouth/themes/nadbine/nadbine.script

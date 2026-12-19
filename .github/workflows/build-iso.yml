@@ -1,0 +1,110 @@
+name: Build NadbineOS ISO
+
+# 触发方式：
+#   1. 推送 v* 标签（如 v1.0）→ 构建并发布 Release
+#   2. 手动触发（Actions 页面 Run workflow）→ 仅构建并保留 artifact
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      keep_artifact_days:
+        description: 'artifact 保留天数'
+        required: false
+        default: '7'
+
+permissions:
+  contents: write   # 发布 Release 需要
+
+env:
+  DEBIAN_FRONTEND: noninteractive
+
+jobs:
+  build-iso:
+    name: Build amd64 ISO (Debian 13 trixie)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+
+      # GNOME live 镜像构建约需 20 GB 以上空闲空间，标准 runner 需要先腾地方
+      - name: 释放磁盘空间
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo apt-get -y clean
+          docker system prune -af || true
+          df -h /
+
+      - name: 构建 ISO（Docker，与本地 make docker-build 完全一致）
+        run: make docker-build
+
+      - name: 检查产物
+        run: |
+          ls -lh dist/
+          test -f "dist/NadbineOS-$(cat VERSION)-amd64.iso" || { echo "未生成 ISO"; exit 1; }
+          cd dist && sha256sum -c NadbineOS-$(cat ../VERSION)-amd64.iso.sha256
+
+      # GitHub Release 单个附件上限 2 GB，GNOME 镜像通常超过，
+      # 因此按 1.9 GB 分卷命名 part-aa/ab/...，并在说明里给出合并命令。
+      - name: 分卷（仅当 ISO 超过 2 GB）
+        id: split
+        run: |
+          ISO="dist/NadbineOS-$(cat VERSION)-amd64.iso"
+          SIZE=$(stat -c%s "$ISO")
+          if [ "$SIZE" -gt 2000000000 ]; then
+            split -b 1900M -d -a 2 "$ISO" "${ISO}.part-"
+            echo "split=1" >> "$GITHUB_OUTPUT"
+            ls -lh dist/
+          else
+            echo "split=0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 上传 artifact（临时构建产物）
+        uses: actions/upload-artifact@v4
+        with:
+          name: NadbineOS-ISO-amd64
+          path: |
+            dist/NadbineOS-*.iso*
+            dist/NadbineOS-*.sha256
+          retention-days: ${{ inputs.keep_artifact_days || 7 }}
+          compression-level: 0   # ISO 已是压缩格式，避免二次压缩浪费时间
+
+      - name: 发布 Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="$(cat VERSION)"
+          NOTES="$(cat <<EOF
+          NadbineOS ${VERSION} (Dorado) — 基于 Debian GNU/Linux 13 (trixie)
+
+          - 架构：amd64，iso-hybrid（BIOS / UEFI 双启动）
+          - 桌面：GNOME（Wayland）+ GDM3，中文环境与 fcitx5 输入法
+          - live 账号：user / live
+          - 构建环境：GitHub Actions，提交 ${GITHUB_SHA:0:7}
+          EOF
+          )"
+
+          if [ "${{ steps.split.outputs.split }}" = "1" ]; then
+            NOTES="${NOTES}
+
+          本镜像超过 GitHub Release 单文件 2 GB 上限，已按 1.9 GB 分卷。下载全部 part 文件后合并：
+
+          \`\`\`
+          cat NadbineOS-${VERSION}-amd64.iso.part-* > NadbineOS-${VERSION}-amd64.iso
+          sha256sum -c NadbineOS-${VERSION}-amd64.iso.sha256
+          \`\`\`"
+            ASSETS="dist/NadbineOS-${VERSION}-amd64.iso.part-* dist/NadbineOS-${VERSION}-amd64.iso.sha256"
+          else
+            ASSETS="dist/NadbineOS-${VERSION}-amd64.iso dist/NadbineOS-${VERSION}-amd64.iso.sha256"
+          fi
+
+          gh release create "$TAG" \
+            --title "NadbineOS ${VERSION} (Dorado)" \
+            --notes "$NOTES" \
+            $ASSETS

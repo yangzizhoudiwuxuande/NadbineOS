@@ -1,0 +1,7 @@
+# NadbineOS：live 镜像跳过 GNOME 初始设置向导
+[Desktop Entry]
+Type=Application
+Name=GNOME Initial Setup
+Exec=/bin/true
+Hidden=true
+X-GNOME-Autostart-enabled=false

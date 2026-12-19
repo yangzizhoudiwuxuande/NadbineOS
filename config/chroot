@@ -1,0 +1,7 @@
+#!/bin/sh
+# chroot 阶段：根文件系统形态
+LB_SYSTEM="live"                 # live 系统（非普通安装镜像）
+LB_UNION_FILESYSTEM="overlay"    # 运行时使用 overlay 联合文件系统
+LB_CHROOT_FILESYSTEM="squashfs"  # 压缩为 squashfs
+LB_INTERACTIVE="false"
+LB_HOOKS="live"                  # 只执行 config/hooks/live/ 下的钩子

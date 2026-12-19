@@ -1,0 +1,26 @@
+#!/bin/sh
+# binary 钩子：把引导菜单里的发行版名称替换为 NadbineOS
+set -e
+
+echo "[NadbineOS] 定制引导菜单"
+
+CDIR=$(pwd)
+cd "$CDIR" || exit 1
+
+for cfg in binary/boot/grub/grub.cfg \
+           binary/boot/grub/*.cfg \
+           binary/boot/isolinux/isolinux.cfg \
+           binary/isolinux/isolinux.cfg ; do
+    [ -f "$cfg" ] || continue
+    sed -i \
+        -e 's|Debian GNU/Linux|NadbineOS|g' \
+        -e 's|Debian live|NadbineOS live|g' \
+        -e 's|Live system (amd64)|NadbineOS 1.0 Live 试用系统|g' \
+        -e 's|Live system|NadbineOS Live|g' \
+        -e 's|^ *menu title .*|menu title NadbineOS 1.0 Boot Menu|' \
+        "$cfg"
+    echo "  已定制: $cfg"
+done
+
+# isolinux splash：若存在则保留原图，避免体积与兼容性问题
+exit 0
