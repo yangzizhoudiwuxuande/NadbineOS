@@ -1,14 +1,44 @@
 #!/bin/sh
 # NadbineOS 图形安装器启动器
-# 以 root 权限启动 Calamares；GNOME Wayland 会话下强制走 Xwayland(xcb)，
-# 否则 pkexec 的 root 进程通常无法直接连接用户的 Wayland socket。
-set -e
+#
+# 设计说明：
+#   1. 优先调用 calamares-settings-debian 提供的官方启动器（已处理 pkexec/环境变量）
+#   2. 退回到 pkexec + env 方式，强制 xcb（Wayland 会话下 root 进程连不上用户 Wayland socket）
+#   3. 全过程写入 /var/log/nadbine-install.log，便于排查启动失败
+set -u
 
+LOG=/var/log/nadbine-install.log
+if ! : > "$LOG" 2>/dev/null; then
+    LOG=/tmp/nadbine-install.log
+    : > "$LOG" 2>/dev/null || true
+fi
+exec >>"$LOG" 2>&1
+echo "=== $(date -Is) nadbine-install: uid=$(id -u) args=$*"
+
+fail() {
+    echo "[失败] $*"
+    if command -v zenity >/dev/null 2>&1; then
+        zenity --error --title="NadbineOS 安装器" \
+               --text="安装器启动失败：$*\n\n详细日志：$LOG" 2>/dev/null || true
+    fi
+    exit 1
+}
+
+[ -x /usr/bin/calamares ] || fail "未找到 /usr/bin/calamares，安装器未正确打包"
+
+# ---------------------------------------------------------------- 1. 官方启动器
+if [ "$(id -u)" -ne 0 ] && [ -x /usr/bin/calamares-install-debian ]; then
+    echo "使用 calamares-install-debian"
+    exec /usr/bin/calamares-install-debian "$@"
+fi
+
+# ---------------------------------------------------------------- 2. pkexec
 if [ "$(id -u)" -eq 0 ]; then
     exec /usr/bin/calamares "$@"
 fi
 
-exec pkexec env \
+echo "使用 pkexec + env 方式"
+exec pkexec /usr/bin/env \
     DISPLAY="${DISPLAY:-:0}" \
     XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" \
     XDG_RUNTIME_DIR="/run/user/$(id -u)" \

@@ -1,0 +1,10 @@
+#!/bin/sh
+# 把桌面上的安装器图标标记为「可信」，避免 GNOME 提示不受信任的启动器而双击无效
+DESKTOP_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || true)"
+[ -n "$DESKTOP_DIR" ] || DESKTOP_DIR="$HOME/Desktop"
+
+for f in "$DESKTOP_DIR"/*.desktop; do
+    [ -f "$f" ] || continue
+    chmod +x "$f" 2>/dev/null || true
+    gio set "$f" metadata::trusted true 2>/dev/null || true
+done

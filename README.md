@@ -190,11 +190,22 @@ live 桌面里自带图形安装器 Calamares，可以把系统写进硬盘：
 
 实现要点：
 
-- `unpackfs` 从 `/run/live/rootfs/filesystem.squashfs` 解包到目标分区（live-build 的标准路径），因此**安装速度接近磁盘写入速度**，无需联网重装软件包。
-- `bootloader` 模块调用 `grub-install`：amd64 自动区分 UEFI / BIOS，arm64 走 `arm64-efi`；`installEFIFallback: true` 会在没有 NVRAM 时写入 `/EFI/BOOT/BOOT*.EFI`。
-- 安装完成后从目标系统移除 `calamares`、`live-config*`，并启用 `gdm3`、`NetworkManager`、`bluetooth`、`systemd-timesyncd`。
-- 免密启动靠 `/etc/polkit-1/rules.d/49-nadbine-installer.rules`（仅对 `sudo` 组、且目标程序为 `/usr/bin/calamares` 放行）。
-- Wayland 会话下启动器强制 `QT_QPA_PLATFORM=xcb`（走 Xwayland），规避 root 进程连不上用户 Wayland socket 的常见问题。
+- **配置底座是 `calamares-settings-debian`**：Debian 的 `calamares` 包本身不含任何 `settings.conf` / 模块配置，且模块安装在 `/usr/lib/<multiarch>/calamares/modules`（例如 `x86_64-linux-gnu`）。因此必须依赖 `calamares-settings-debian` 提供的 `/etc/calamares`，仓库只覆盖品牌目录和启动器。手写 settings 极易因 `modules-search` 路径不对导致「打开即失败」。
+- 品牌切换由 `0100-nadbine-branding.hook.chroot` 完成：把 `/etc/calamares/settings.conf` 的 `branding:` 改成 `nadbine`，并把 Logo / 欢迎图复制进 `/etc/calamares/branding/nadbine/`；构建日志会打印实际模块目录与模块数量，便于提前发现问题。
+- `unpackfs` 从 `/run/live/rootfs/filesystem.squashfs` 解包到目标分区（Debian 官方配置即此路径），安装速度接近磁盘写入速度，无需联网重装软件包。
+- `bootloader` 模块调用 `grub-install`：amd64 自动区分 UEFI / BIOS，arm64 走 `arm64-efi`；Debian 提供的 EFI helper 会处理无 NVRAM 的 fallback。
+- 免密启动靠 `/etc/polkit-1/rules.d/49-nadbine-installer.rules`（`sudo` 组 + `/usr/bin/calamares`、`/usr/bin/env ... calamares` 放行）。
+- 启动器 `/usr/local/bin/nadbine-install` 优先调用官方 `calamares-install-debian`，失败再退回 `pkexec env ... QT_QPA_PLATFORM=xcb`；全过程写 `/var/log/nadbine-install.log`。
+- 桌面图标由 `calamares-settings-debian` 的 autostart 放置，`nadbine-trust-desktop` 负责 `gio set metadata::trusted true`，避免 GNOME「不受信任的启动器」导致双击无效。
+
+**排查安装器启动问题**
+
+```bash
+ls /usr/lib/*/calamares/modules | head        # 模块必须在这里
+grep '^branding:' /etc/calamares/settings.conf # 应为 branding: nadbine
+sudo nadbine-install -d                        # 前台调试运行
+tail -50 /var/log/nadbine-install.log
+```
 
 **首次实测建议**：先装到虚拟机（UTM/QEMU）验证 GRUB 与 GDM 正常，再装真机；分区步骤里若不确定就选「擦除磁盘」，它会自动建 ESP + 根分区。
 

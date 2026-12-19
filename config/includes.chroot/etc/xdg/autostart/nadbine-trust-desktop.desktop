@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=NadbineOS Desktop Icon Trust
+Comment=Mark the installer icon on the desktop as trusted
+Exec=/usr/local/bin/nadbine-trust-desktop
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+OnlyShowIn=GNOME;

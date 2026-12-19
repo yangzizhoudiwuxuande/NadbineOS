@@ -1,9 +1,17 @@
 # NadbineOS 安装器（Calamares）及其依赖
+# calamares 本包不含任何 settings/module 配置，必须配合 calamares-settings-debian
+# 提供的 /etc/calamares 配置使用（模块位于 /usr/lib/<multiarch>/calamares/modules）
 calamares
-polkitd
+calamares-settings-debian
+
+# 安装器运行所需
 pkexec
+polkitd
+keyutils
 rsync
 squashfs-tools
+dconf-gsettings-backend
+libglib2.0-bin
 
 # 目标磁盘操作
 parted

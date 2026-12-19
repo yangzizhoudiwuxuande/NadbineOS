@@ -35,6 +35,8 @@ if command -v update-grub >/dev/null 2>&1; then
 fi
 
 # ---------------------------------------------------------------- 安装器品牌
+# 配置底座来自 calamares-settings-debian（/etc/calamares/settings.conf、modules/*.conf），
+# 这里只做三件事：切到 nadbine 品牌、补齐品牌图片、修正可执行位。
 INSTALLER_BRAND=/etc/calamares/branding/nadbine
 if [ -d "$INSTALLER_BRAND" ]; then
     cp -f "$BRANDING/nadbine-logo.png" "$INSTALLER_BRAND/logo.png" 2>/dev/null || true
@@ -43,17 +45,25 @@ if [ -d "$INSTALLER_BRAND" ]; then
     fi
 fi
 
-# 安装器启动器与桌面图标需要可执行
-chmod 755 /usr/local/bin/nadbine-install 2>/dev/null || true
-for f in /etc/skel/Desktop/install-nadbine.desktop /usr/share/applications/install-nadbine.desktop; do
-    [ -f "$f" ] && chmod 755 "$f"
-done
-# 让 live 用户（已存在时）也拿到桌面安装图标
-if [ -d /home/user/Desktop ]; then
-    cp -f /etc/skel/Desktop/install-nadbine.desktop /home/user/Desktop/ 2>/dev/null || true
-    chmod 755 /home/user/Desktop/install-nadbine.desktop 2>/dev/null || true
-    chown 1000:1000 /home/user/Desktop/install-nadbine.desktop 2>/dev/null || true
+if [ -f /etc/calamares/settings.conf ]; then
+    sed -i 's|^branding:.*|branding: nadbine|' /etc/calamares/settings.conf
+    grep -q '^branding: nadbine' /etc/calamares/settings.conf \
+        || echo 'branding: nadbine' >> /etc/calamares/settings.conf
+    echo "[NadbineOS] 安装器品牌已切换为 nadbine"
+else
+    echo "[NadbineOS] 警告: 未找到 /etc/calamares/settings.conf（calamares-settings-debian 是否装上了？）"
 fi
+
+# 模块目录检查：Debian 把模块装在 multiarch 路径，配置里的 modules-search 必须能命中
+MODULE_DIR="$(ls -d /usr/lib/*/calamares/modules 2>/dev/null | head -n1)"
+if [ -n "$MODULE_DIR" ]; then
+    echo "[NadbineOS] Calamares 模块目录: $MODULE_DIR（$(ls -1 "$MODULE_DIR" | wc -l) 个模块）"
+else
+    echo "[NadbineOS] 警告: 未找到 Calamares 模块目录，安装器无法启动"
+fi
+
+chmod 755 /usr/local/bin/nadbine-install /usr/local/bin/nadbine-trust-desktop 2>/dev/null || true
+chmod 755 /usr/share/applications/calamares-install-debian.desktop 2>/dev/null || true
 
 # ---------------------------------------------------------------- 图标缓存
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
