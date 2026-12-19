@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # NadbineOS 构建入口：在 Debian/Ubuntu 主机（或 docker/ 容器）中生成可引导 ISO。
 # 用法：
-#   ./build.sh            完整构建（先清理旧产物）
+#   ./build.sh            完整构建（默认 amd64）
+#   ARCH=arm64 ./build.sh 指定架构
+#   ./build.sh --all      依次构建 amd64 与 arm64 两个 ISO
 #   ./build.sh --resume   复用已有 chroot 继续构建（中断后重试）
 #   ./build.sh --config   只生成 live-build 配置，不执行构建
 set -euo pipefail
@@ -18,13 +20,15 @@ ISO_NAME="NadbineOS-${VERSION}-${ARCH}.iso"
 
 DO_CLEAN=1
 DO_BUILD=1
+DO_ALL_ARCH=0
 
 for arg in "$@"; do
   case "$arg" in
     --clean)   DO_CLEAN=1 ;;
     --resume)  DO_CLEAN=0 ;;
     --config)  DO_BUILD=0; DO_CLEAN=0 ;;
-    -h|--help) sed -n '2,6p' "$0"; exit 0 ;;
+    --all)     DO_ALL_ARCH=1 ;;
+    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
     *) echo "未知参数: $arg" >&2; exit 2 ;;
   esac
 done
@@ -36,6 +40,49 @@ die() { printf '\033[1;31m[错误]\033[0m %s\n' "$*" >&2; exit 1; }
 [ "$(uname -s)" = "Linux" ] || die "live-build 只能在 Linux 上运行。macOS 请用: make docker-build"
 command -v lb >/dev/null 2>&1 || die "未找到 live-build，请先执行: sudo apt install live-build"
 [ "$(id -u)" -eq 0 ] || die "需要 root 权限（debootstrap/chroot）: sudo ./build.sh"
+
+# ---------------------------------------------------------------- 双架构构建
+# 注意：每轮都会 lb clean --purge，因此 amd64 与 arm64 必须串行，不能共用工作目录
+if [ "$DO_ALL_ARCH" -eq 1 ]; then
+  FAILED=""
+  for a in amd64 arm64; do
+    log "==== 开始构建 ${a} ===="
+    if ! ARCH="$a" "$0" --clean; then
+      FAILED="${FAILED} ${a}"
+    fi
+  done
+  if [ -n "$FAILED" ]; then
+    die "以下架构构建失败:${FAILED}"
+  fi
+  log "双架构构建完成"
+  ls -lh "$OUT_DIR"/*.iso 2>/dev/null || true
+  exit 0
+fi
+
+# ---------------------------------------------------------------- 架构差异
+# amd64：BIOS(isolinux) + UEFI(GRUB)，内核 linux-image-amd64
+# arm64：仅 UEFI(GRUB AA64)，内核 linux-image-arm64（syslinux 不支持 arm64）
+case "$ARCH" in
+  amd64)
+    KERNEL_PKG="linux-image-amd64"
+    BOOTLOADERS="syslinux grub-efi"
+    ;;
+  arm64)
+    KERNEL_PKG="linux-image-arm64"
+    BOOTLOADERS="grub-efi"
+    ;;
+  *)
+    die "不支持的架构: $ARCH（可选 amd64 / arm64）"
+    ;;
+esac
+log "目标架构: ${ARCH}（内核 ${KERNEL_PKG}，引导器 ${BOOTLOADERS}）"
+
+# 内核包由架构决定，构建前动态生成包列表
+mkdir -p config/package-lists
+cat > config/package-lists/nadbine-kernel.list.chroot <<EOF
+# 由 build.sh 按目标架构生成，请勿手工编辑
+${KERNEL_PKG}
+EOF
 
 # ---------------------------------------------------------------- 1. 生成品牌资源
 log "生成品牌资源（壁纸 / Logo / Plymouth）"
@@ -55,7 +102,7 @@ lb config noauto \
   --distribution "$DIST" \
   --architectures "$ARCH" \
   --binary-images iso-hybrid \
-  --bootloaders "syslinux grub-efi" \
+  --bootloaders "$BOOTLOADERS" \
   --archive-areas "main contrib non-free non-free-firmware" \
   --mode debian \
   --system live \

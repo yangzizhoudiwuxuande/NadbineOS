@@ -13,7 +13,7 @@
 | 项目 | 取值 |
 | --- | --- |
 | 上游基础 | Debian GNU/Linux 13 `trixie` |
-| 支持架构 | `amd64`（可在 `build.sh` 中扩展 `i386`/`arm64`） |
+| 支持架构 | `amd64` + `arm64`（`ARCH=arm64` 或 `make docker-build-all`） |
 | 镜像形态 | `iso-hybrid`，同时支持 BIOS 与 UEFI 启动 |
 | 引导器 | BIOS：isolinux / syslinux　UEFI：GRUB EFI |
 | 压缩格式 | squashfs + xz |
@@ -71,34 +71,75 @@ NadbineOS/
 ### 3.1 方式一：Docker（推荐，macOS / 任意主机）
 
 ```bash
-make docker-build
+make docker-build-all      # 一次产出 amd64 + arm64 两个 ISO（推荐）
+make docker-build          # 只构建 amd64
+ARCH=arm64 make docker-build   # 只构建 arm64
 ```
 
 等价于用 `docker/Dockerfile` 起一个 Debian 13 容器，挂载当前目录后执行 `./build.sh`。
 `iso-hybrid` 需要 loop 设备，因此容器以 `--privileged` 运行。
+`docker-build-all` 按 `ARCHS`（默认 `amd64 arm64`）串行构建：两个架构的 `lb clean --purge` 会互相覆盖工作目录，不能并行。
+
+在 Apple Silicon 上，arm64 是原生速度，amd64 经 QEMU 模拟会慢 2~3 倍，建议先跑 arm64 验证流程。
 
 ### 3.2 方式二：Debian / Ubuntu 主机
 
 ```bash
 sudo apt install live-build debootstrap xorriso squashfs-tools isolinux syslinux-common \
-                 grub-efi-amd64-bin grub-pc-bin mtools dosfstools python3
-sudo ./build.sh
+                 grub-efi-amd64-bin grub-pc-bin grub-efi-arm64-bin mtools dosfstools python3
+sudo ./build.sh              # 仅 amd64
+sudo ./build.sh --all        # amd64 + arm64 串行构建
 ```
 
 首次构建需下载约 2~3 GB 软件包，耗时主要取决于网络速度。
 
-### 3.3 产物
+### 3.3 arm64 镜像
+
+`build.sh` 已按架构参数化，切换 `ARCH` 即可，无需改配置：
+
+```bash
+# Apple Silicon 上为原生构建（快）；Intel 主机则走 QEMU（明显变慢）
+ARCH=arm64 make docker-build
+
+# 在 arm64 主机（如树莓派/arm 服务器）本机构建
+sudo ARCH=arm64 ./build.sh
+```
+
+自动发生的变化：
+
+| 项 | amd64 | arm64 |
+| --- | --- | --- |
+| 内核 | `linux-image-amd64` | `linux-image-arm64` |
+| 引导器 | `syslinux` + `grub-efi`（BIOS/UEFI 双启） | 仅 `grub-efi`（UEFI AA64，syslinux 不支持 arm64） |
+| 产物 | `dist/NadbineOS-1.0-amd64.iso` | `dist/NadbineOS-1.0-arm64.iso` |
+
+**arm64 镜像的启动边界（重要）**：ISO 只含 UEFI/AA64 引导，无法在 Apple Silicon Mac 的裸机上直接启动。
+
+- 可用：QEMU/UTM（UEFI 固件）虚拟机、树莓派 4/5（需刷 UEFI 固件）、ARM 服务器、`virt` 机型
+- QEMU 验证示例：
+
+```bash
+qemu-system-aarch64 -M virt -cpu max -m 4096 -smp 4 \
+  -bios /usr/share/qemu-efi-aarch64/QEMU_EFI.fd \
+  -device virtio-gpu-pci -device usb-kbd -device usb-tablet \
+  -cdrom dist/NadbineOS-1.0-arm64.iso
+```
+
+- 想让 Apple Silicon 裸机启动，需要 Asahi Linux 的 UEFI 环境（m1n1），不属于本项目的支持范围。
+
+### 3.4 产物
 
 ```
-dist/NadbineOS-1.0-amd64.iso
-dist/NadbineOS-1.0-amd64.iso.sha256
+dist/NadbineOS-1.0-amd64.iso   + .sha256     # BIOS + UEFI
+dist/NadbineOS-1.0-arm64.iso   + .sha256     # 仅 UEFI (AA64)
 ```
 
 写入 U 盘与虚拟机验证：
 
 ```bash
 sudo dd if=dist/NadbineOS-1.0-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
-make verify          # 校验 sha256
+make verify                          # 校验 amd64 的 sha256
+make verify ARCH=arm64               # 校验 arm64 的 sha256
 qemu-system-x86_64 -enable-kvm -m 4096 -cdrom dist/NadbineOS-1.0-amd64.iso
 ```
 
@@ -124,10 +165,14 @@ qemu-system-x86_64 -enable-kvm -m 4096 -cdrom dist/NadbineOS-1.0-amd64.iso
 
 - **手动触发**：仓库 Actions 页 → `Build NadbineOS ISO` → Run workflow，产物作为 artifact 保留 7 天。
 - **打标签自动发布**：`git tag v1.0 && git push origin v1.0`，构建成功后自动创建 Release 并附加 ISO 与 sha256。
+- **双架构并行**：matrix 同时构建 `amd64`（`ubuntu-latest`）与 `arm64`（`ubuntu-24.04-arm`，原生速度），单个架构失败不影响另一个（`fail-fast: false`）。
+- **合并发布**：两个任务都往同一个 tag 追加产物（`gh release create ... || true` + `gh release upload --clobber`），最终 Release 里同时有 amd64 与 arm64 的 ISO。
 - 构建器与本地一致：CI 复用 `docker/Dockerfile` + `make docker-build`，因此 CI 与本地产出的行为可复现。
 - 两个平台细节已处理：GitHub Release 单附件上限 2 GB（超过时自动按 1.9 GB 分卷，Release 说明里给出 `cat` 合并命令）；runner 磁盘需先清理（工作流第一步释放约 20 GB）。
 
-首次跑 CI 建议先手动触发一次，确认 `dist/` 里有 ISO 再打标签。
+首次跑 CI 建议先手动触发一次，确认 `dist/` 里两个 ISO 都在再打标签。
+
+> `ubuntu-24.04-arm` 是 GitHub 官方的 arm64 托管运行器，目前**公共仓库可用**。若你的仓库是私有的导致该运行器不可用，把 matrix 里 arm64 的 `runner` 改成 `ubuntu-latest` 即可（x86 上经 QEMU 模拟，构建时间成倍增加）。
 
 ## 6. 已知限制与后续路线
 
@@ -136,7 +181,8 @@ qemu-system-x86_64 -enable-kvm -m 4096 -cdrom dist/NadbineOS-1.0-amd64.iso
 - **图形安装器**：未打包 `debian-installer` / Calamares。下一步可在 binary 阶段接入 Calamares（已有 Ubuntu 系参考实现），或启用 `--debian-installer live` 并保留安装菜单项。
 - **签名与校验链**：未做 ISO 的 GPG 签名，`apt` 仍使用 Debian 官方密钥。后续可自建 `nadbine-archive-keyring`。
 - **自有软件仓库**：目前全部软件来自 Debian 官方源；品牌包（如 `nadbine-desktop`、`nadbine-wallpaper`）建议后续拆成独立 `.deb`，用 `reprepro` 托管。
-- **多架构 / 安全启动**：`arm64` 与 Secure Boot 签名尚未启用；UEFI 为未签名 GRUB，部分主板需关闭 Secure Boot。
+- **安全启动**：UEFI 引导为未签名 GRUB，部分主板需关闭 Secure Boot；尚未接入 shim 签名链。
+- **多架构扩展**：目前支持 amd64 与 arm64；`riscv64`、`i386` 等需在 `build.sh` 的架构分支中补充内核与引导器映射（riscv64 还需 U-Boot/EFI 适配）。
 
 ## 7. 许可
 

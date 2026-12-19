@@ -1,5 +1,5 @@
-# NadbineOS 基础层：内核、固件、live 运行时与常用命令行工具
-linux-image-amd64
+# NadbineOS 基础层：固件、live 运行时与常用命令行工具
+# 内核包由 build.sh 按架构写入 nadbine-kernel.list.chroot（amd64 / arm64）
 firmware-linux
 firmware-iwlwifi
 firmware-realtek

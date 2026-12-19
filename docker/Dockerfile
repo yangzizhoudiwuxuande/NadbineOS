@@ -5,15 +5,13 @@ FROM debian:trixie-slim
 ENV DEBIAN_FRONTEND=noninteractive \
     LC_ALL=C.UTF-8
 
+# 目标架构由 docker build --platform 传入（amd64 / arm64）
+ARG TARGETARCH
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
         live-build \
         debootstrap \
         xorriso \
-        isolinux \
-        syslinux-common \
-        syslinux-efi \
-        grub-efi-amd64-bin \
-        grub-pc-bin \
         mtools \
         dosfstools \
         squashfs-tools \
@@ -21,6 +19,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 \
         ca-certificates \
         git \
+    && if [ "$TARGETARCH" = "arm64" ]; then \
+         apt-get install -y --no-install-recommends grub-efi-arm64-bin ; \
+       else \
+         apt-get install -y --no-install-recommends \
+             isolinux syslinux-common syslinux-efi grub-efi-amd64-bin grub-pc-bin ; \
+       fi \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build
