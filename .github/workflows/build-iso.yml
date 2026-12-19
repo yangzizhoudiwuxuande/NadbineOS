@@ -61,14 +61,15 @@ jobs:
             || { echo "未生成 ${{ matrix.arch }} ISO"; exit 1; }
           cd dist && sha256sum -c "NadbineOS-${VERSION}-${{ matrix.arch }}.iso.sha256"
 
-      # GitHub Release 单个附件上限 2 GB；GNOME 镜像通常超过，
+      # GitHub Release 单个附件上限 2 GiB；GNOME 镜像通常超过，
       # 因此按 1.9 GB 分卷命名 part-aa/ab/...，并在说明里给出合并命令。
-      - name: 分卷（仅当 ISO 超过 2 GB）
+      - name: 分卷（仅当 ISO 超过 2 GiB）
         id: split
         run: |
           ISO="dist/NadbineOS-$(cat VERSION)-${{ matrix.arch }}.iso"
           SIZE=$(stat -c%s "$ISO")
-          if [ "$SIZE" -gt 2000000000 ]; then
+          # 2 GiB = 2147483648 字节，是 GitHub Release 单附件上限
+          if [ "$SIZE" -gt 2147483648 ]; then
             split -b 1900M -d -a 2 "$ISO" "${ISO}.part-"
             echo "split=1" >> "$GITHUB_OUTPUT"
           else
@@ -81,8 +82,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: NadbineOS-ISO-${{ matrix.arch }}
+          # 只放完整 ISO 与校验值；分卷仅为 Release 的 2 GiB 限制准备，
+          # 若一并打进 artifact 会让下载量翻倍（4.2 GB → 2.1 GB）
           path: |
-            dist/NadbineOS-*.iso*
+            dist/NadbineOS-*.iso
             dist/NadbineOS-*.sha256
           retention-days: ${{ inputs.keep_artifact_days || 7 }}
           compression-level: 0   # ISO 已是压缩格式，避免二次压缩浪费时间

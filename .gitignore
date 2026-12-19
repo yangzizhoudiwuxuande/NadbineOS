@@ -14,7 +14,7 @@ build.log
 dist/
 
 # 由 build.sh 按目标架构生成
-config/package-lists/nadbine-kernel.list.chroot
+config/package-lists/nadbine-arch.list.chroot
 
 # 自动生成的品牌位图（由 tools/gen-assets.py 产出）
 config/includes.chroot/usr/share/backgrounds/nadbine/*.png

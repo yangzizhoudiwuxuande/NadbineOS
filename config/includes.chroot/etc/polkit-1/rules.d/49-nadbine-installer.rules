@@ -1,0 +1,9 @@
+// NadbineOS：允许 sudo 组成员免密启动安装器
+// （live 用户属于 sudo 组，避免安装器启动时弹授权框）
+polkit.addRule(function (action, subject) {
+    if (action.id == "org.freedesktop.policykit.exec" &&
+        subject.isInGroup("sudo") &&
+        action.lookup("program") == "/usr/bin/calamares") {
+        return polkit.Result.YES;
+    }
+});

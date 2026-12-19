@@ -18,6 +18,7 @@
 | 引导器 | BIOS：isolinux / syslinux　UEFI：GRUB EFI |
 | 压缩格式 | squashfs + xz |
 | 桌面环境 | GNOME（`task-gnome-desktop`）+ GDM3 |
+| 安装方式 | live 直接运行，或使用 Calamares 图形安装器写入硬盘 |
 | 中文环境 | `zh_CN.UTF-8`、Noto CJK、fcitx5 + 中文输入法 |
 | live 账号 | 用户名 `user`，密码 `live`（`sudo` 免密切换 root） |
 | 默认时区 | `Asia/Shanghai` |
@@ -44,9 +45,11 @@ NadbineOS/
     ├── chroot                  chroot 阶段：overlay + squashfs
     ├── binary                  binary 阶段：混合启动、内核参数
     ├── package-lists/
-    │   ├── nadbine-base.list.chroot       内核/固件/live 运行时/命令行工具
+    │   ├── nadbine-base.list.chroot       固件/live 运行时/命令行工具
     │   ├── nadbine-desktop.list.chroot    GNOME 桌面与常用应用
-    │   └── nadbine-cjk.list.chroot        中文字体与输入法
+    │   ├── nadbine-cjk.list.chroot        中文字体与输入法
+    │   ├── nadbine-installer.list.chroot  Calamares 及分区/引导工具
+    │   └── nadbine-arch.list.chroot       内核与 grub 工具（build.sh 按架构生成）
     ├── includes.chroot/        直接覆盖进根文件系统的文件（品牌化的关键）
     │   ├── etc/os-release                 系统标识（NAME/ID/PRETTY_NAME）
     │   ├── etc/lsb-release、etc/nadbine-release
@@ -56,6 +59,10 @@ NadbineOS/
     │   ├── etc/dconf/db/nadbine.d/00-nadbine-defaults  桌面默认值
     │   ├── etc/xdg/autostart/             隐藏 GNOME 初始设置向导
     │   ├── etc/skel/.config/autostart/    fcitx5 自启
+    │   ├── etc/skel/Desktop/              桌面「安装 NadbineOS」图标
+    │   ├── etc/calamares/                 安装器 settings + 模块配置 + 品牌
+    │   ├── etc/polkit-1/rules.d/49-nadbine-installer.rules  安装器免密授权
+    │   ├── usr/local/bin/nadbine-install  安装器启动器
     │   └── usr/share/plymouth/themes/nadbine/  开机动画主题
     └── hooks/live/
         ├── 0100-nadbine-branding.hook.chroot   Plymouth / GRUB / 图标缓存
@@ -143,7 +150,55 @@ make verify ARCH=arm64               # 校验 arm64 的 sha256
 qemu-system-x86_64 -enable-kvm -m 4096 -cdrom dist/NadbineOS-1.0-amd64.iso
 ```
 
-## 4. 定制指南
+### 3.5 下载已发布的镜像（国内加速）
+
+CI 产物有两种取用方式，速度差别很大：
+
+- **Actions artifact**：需要登录 + API token，且是签名 URL，代理加速不通用，**不推荐**用于下载 4 GB 镜像。
+- **Release 附件**：匿名可直链，可套任意 GitHub 加速前缀，配合 `tools/fetch-iso.sh` 自动分卷下载 / 续传 / 校验。
+
+```bash
+# 先让 CI 发布 Release（生成公开附件）
+git tag v1.0 && git push origin v1.0
+
+# 走加速前缀下载（脚本会自动处理分卷合并与 sha256 校验）
+brew install aria2                      # 可选，装上后自动多线程
+./tools/fetch-iso.sh amd64 https://ghproxy.net/
+./tools/fetch-iso.sh arm64 https://ghfast.top/
+```
+
+加速前缀可自选，常见的有 `https://ghproxy.net/`、`https://ghfast.top/`、`https://gh-proxy.com/`（第三方服务，稳定性会变化，可换用）。
+
+更彻底的做法是**本地直接构建**，完全不依赖 GitHub 下载，只从 Debian 源拉包：
+
+```bash
+# 先在 config/bootstrap 里换成国内镜像（tuna / 阿里云），再本地构建
+make docker-build-all
+```
+
+## 4. 安装到硬盘（Calamares）
+
+live 桌面里自带图形安装器 Calamares，可以把系统写进硬盘：
+
+| 入口 | 说明 |
+| --- | --- |
+| 桌面图标「安装 NadbineOS」 | live 用户首次登录即可见（GNOME 首次双击可能需右键「允许启动」） |
+| 应用菜单 → 系统 → 安装 NadbineOS | 等同桌面图标 |
+| 终端 `sudo nadbine-install` | 排查问题时用，会打印详细日志 |
+
+安装流程：语言/时区 → 键盘 → 分区（支持「擦除磁盘」与手动分区、LUKS 加密、ext4/btrfs/xfs/f2fs）→ 创建用户 → 摘要 → 写入。
+
+实现要点：
+
+- `unpackfs` 从 `/run/live/rootfs/filesystem.squashfs` 解包到目标分区（live-build 的标准路径），因此**安装速度接近磁盘写入速度**，无需联网重装软件包。
+- `bootloader` 模块调用 `grub-install`：amd64 自动区分 UEFI / BIOS，arm64 走 `arm64-efi`；`installEFIFallback: true` 会在没有 NVRAM 时写入 `/EFI/BOOT/BOOT*.EFI`。
+- 安装完成后从目标系统移除 `calamares`、`live-config*`，并启用 `gdm3`、`NetworkManager`、`bluetooth`、`systemd-timesyncd`。
+- 免密启动靠 `/etc/polkit-1/rules.d/49-nadbine-installer.rules`（仅对 `sudo` 组、且目标程序为 `/usr/bin/calamares` 放行）。
+- Wayland 会话下启动器强制 `QT_QPA_PLATFORM=xcb`（走 Xwayland），规避 root 进程连不上用户 Wayland socket 的常见问题。
+
+**首次实测建议**：先装到虚拟机（UTM/QEMU）验证 GRUB 与 GDM 正常，再装真机；分区步骤里若不确定就选「擦除磁盘」，它会自动建 ESP + 根分区。
+
+## 5. 定制指南
 
 | 想改什么 | 改哪里 |
 | --- | --- |
@@ -159,7 +214,7 @@ qemu-system-x86_64 -enable-kvm -m 4096 -cdrom dist/NadbineOS-1.0-amd64.iso
 | 引导菜单文字 | `config/hooks/live/0100-nadbine-bootmenu.hook.binary` |
 | 构建后处理 | `config/hooks/live/`（`.hook.chroot` 在根文件系统内，`.hook.binary` 在镜像目录内） |
 
-## 5. 持续集成（GitHub Actions）
+## 6. 持续集成（GitHub Actions）
 
 工作流文件：`.github/workflows/build-iso.yml`
 
@@ -174,17 +229,17 @@ qemu-system-x86_64 -enable-kvm -m 4096 -cdrom dist/NadbineOS-1.0-amd64.iso
 
 > `ubuntu-24.04-arm` 是 GitHub 官方的 arm64 托管运行器，目前**公共仓库可用**。若你的仓库是私有的导致该运行器不可用，把 matrix 里 arm64 的 `runner` 改成 `ubuntu-latest` 即可（x86 上经 QEMU 模拟，构建时间成倍增加）。
 
-## 6. 已知限制与后续路线
+## 7. 已知限制与后续路线
 
-当前版本是**可启动的 live 系统**，尚未包含：
+当前版本是**可启动、可安装的 live 系统**，但仍缺少：
 
-- **图形安装器**：未打包 `debian-installer` / Calamares。下一步可在 binary 阶段接入 Calamares（已有 Ubuntu 系参考实现），或启用 `--debian-installer live` 并保留安装菜单项。
+- **安装器实测**：Calamares 配置已就位，但尚未在虚拟机/真机上完成一次完整安装回归（GRUB 写入、EFI fallback 命名、arm64 目标分区）。首次务必先装虚拟机验证。
 - **签名与校验链**：未做 ISO 的 GPG 签名，`apt` 仍使用 Debian 官方密钥。后续可自建 `nadbine-archive-keyring`。
 - **自有软件仓库**：目前全部软件来自 Debian 官方源；品牌包（如 `nadbine-desktop`、`nadbine-wallpaper`）建议后续拆成独立 `.deb`，用 `reprepro` 托管。
 - **安全启动**：UEFI 引导为未签名 GRUB，部分主板需关闭 Secure Boot；尚未接入 shim 签名链。
 - **多架构扩展**：目前支持 amd64 与 arm64；`riscv64`、`i386` 等需在 `build.sh` 的架构分支中补充内核与引导器映射（riscv64 还需 U-Boot/EFI 适配）。
 
-## 7. 许可
+## 8. 许可
 
 - 构建脚本、配置与品牌素材：由 NadbineOS 项目提供，可按需选择 MIT 或 GPL-3.0 发布（建议仓库根目录补充 `LICENSE`）。
 - 镜像内 Debian 组件遵循各自的自由软件许可；`non-free-firmware` 组件请遵守其原始授权，仅用于硬件驱动。

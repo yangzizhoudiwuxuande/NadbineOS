@@ -1,0 +1,18 @@
+# NadbineOS 安装器（Calamares）及其依赖
+calamares
+polkitd
+pkexec
+rsync
+squashfs-tools
+
+# 目标磁盘操作
+parted
+dosfstools
+mtools
+efibootmgr
+os-prober
+xfsprogs
+btrfs-progs
+f2fs-tools
+cryptsetup
+lvm2

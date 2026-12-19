@@ -34,6 +34,27 @@ if command -v update-grub >/dev/null 2>&1; then
     update-grub >/dev/null 2>&1 || true
 fi
 
+# ---------------------------------------------------------------- 安装器品牌
+INSTALLER_BRAND=/etc/calamares/branding/nadbine
+if [ -d "$INSTALLER_BRAND" ]; then
+    cp -f "$BRANDING/nadbine-logo.png" "$INSTALLER_BRAND/logo.png" 2>/dev/null || true
+    if [ -f "$WALLPAPER_DIR/wallpaper-1080p.png" ]; then
+        cp -f "$WALLPAPER_DIR/wallpaper-1080p.png" "$INSTALLER_BRAND/welcome.png"
+    fi
+fi
+
+# 安装器启动器与桌面图标需要可执行
+chmod 755 /usr/local/bin/nadbine-install 2>/dev/null || true
+for f in /etc/skel/Desktop/install-nadbine.desktop /usr/share/applications/install-nadbine.desktop; do
+    [ -f "$f" ] && chmod 755 "$f"
+done
+# 让 live 用户（已存在时）也拿到桌面安装图标
+if [ -d /home/user/Desktop ]; then
+    cp -f /etc/skel/Desktop/install-nadbine.desktop /home/user/Desktop/ 2>/dev/null || true
+    chmod 755 /home/user/Desktop/install-nadbine.desktop 2>/dev/null || true
+    chown 1000:1000 /home/user/Desktop/install-nadbine.desktop 2>/dev/null || true
+fi
+
 # ---------------------------------------------------------------- 图标缓存
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
     gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true

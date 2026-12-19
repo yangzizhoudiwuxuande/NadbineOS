@@ -1,0 +1,17 @@
+#!/bin/sh
+# NadbineOS 图形安装器启动器
+# 以 root 权限启动 Calamares；GNOME Wayland 会话下强制走 Xwayland(xcb)，
+# 否则 pkexec 的 root 进程通常无法直接连接用户的 Wayland socket。
+set -e
+
+if [ "$(id -u)" -eq 0 ]; then
+    exec /usr/bin/calamares "$@"
+fi
+
+exec pkexec env \
+    DISPLAY="${DISPLAY:-:0}" \
+    XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" \
+    XDG_RUNTIME_DIR="/run/user/$(id -u)" \
+    QT_QPA_PLATFORM="xcb" \
+    LANG="${LANG:-zh_CN.UTF-8}" \
+    /usr/bin/calamares "$@"

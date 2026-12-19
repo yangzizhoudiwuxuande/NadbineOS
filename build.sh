@@ -64,24 +64,24 @@ fi
 # arm64：仅 UEFI(GRUB AA64)，内核 linux-image-arm64（syslinux 不支持 arm64）
 case "$ARCH" in
   amd64)
-    KERNEL_PKG="linux-image-amd64"
+    ARCH_PKGS="linux-image-amd64 grub-efi-amd64-bin grub-pc-bin"
     BOOTLOADERS="syslinux grub-efi"
     ;;
   arm64)
-    KERNEL_PKG="linux-image-arm64"
+    ARCH_PKGS="linux-image-arm64 grub-efi-arm64-bin"
     BOOTLOADERS="grub-efi"
     ;;
   *)
     die "不支持的架构: $ARCH（可选 amd64 / arm64）"
     ;;
 esac
-log "目标架构: ${ARCH}（内核 ${KERNEL_PKG}，引导器 ${BOOTLOADERS}）"
+log "目标架构: ${ARCH}（内核/引导包 ${ARCH_PKGS}，ISO 引导器 ${BOOTLOADERS}）"
 
-# 内核包由架构决定，构建前动态生成包列表
+# 内核与目标机 grub 工具由架构决定（安装器要把 GRUB 写到目标硬盘），构建前动态生成包列表
 mkdir -p config/package-lists
-cat > config/package-lists/nadbine-kernel.list.chroot <<EOF
+cat > config/package-lists/nadbine-arch.list.chroot <<EOF
 # 由 build.sh 按目标架构生成，请勿手工编辑
-${KERNEL_PKG}
+$(printf '%s\n' $ARCH_PKGS)
 EOF
 
 # ---------------------------------------------------------------- 1. 生成品牌资源
