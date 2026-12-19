@@ -55,14 +55,16 @@ else
 fi
 
 # 模块目录检查：Debian 把模块装在 multiarch 路径，配置里的 modules-search 必须能命中
-MODULE_DIR="$(ls -d /usr/lib/*/calamares/modules 2>/dev/null | head -n1)"
+MODULE_DIR="$(ls -d /usr/lib/*/calamares/modules 2>/dev/null | head -n1 || true)"
 if [ -n "$MODULE_DIR" ]; then
     echo "[NadbineOS] Calamares 模块目录: $MODULE_DIR（$(ls -1 "$MODULE_DIR" | wc -l) 个模块）"
 else
     echo "[NadbineOS] 警告: 未找到 Calamares 模块目录，安装器无法启动"
 fi
 
-chmod 755 /usr/local/bin/nadbine-install /usr/local/bin/nadbine-trust-desktop 2>/dev/null || true
+chmod 755 /usr/local/bin/nadbine-install \
+          /usr/local/bin/nadbine-trust-desktop \
+          /usr/local/bin/nadbine-diag 2>/dev/null || true
 chmod 755 /usr/share/applications/calamares-install-debian.desktop 2>/dev/null || true
 
 # ---------------------------------------------------------------- 图标缓存

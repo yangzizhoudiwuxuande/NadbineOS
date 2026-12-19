@@ -1,0 +1,61 @@
+#!/bin/sh
+# NadbineOS 安装器诊断：登录时静默收集环境信息到 /tmp/nadbine-diag.txt
+# 安装器出问题时，把这个文件内容发出来即可定位
+OUT=/tmp/nadbine-diag.txt
+
+{
+    echo "==== NadbineOS 安装器诊断 $(date -Is) ===="
+    echo
+    echo "--- 当前身份 ---"
+    id
+
+    echo
+    echo "--- calamares 可执行文件 ---"
+    ls -l /usr/bin/calamares 2>&1
+
+    echo
+    echo "--- settings.conf ---"
+    ls -l /etc/calamares/settings.conf 2>&1
+    grep -E '^branding:|^modules-search:' /etc/calamares/settings.conf 2>&1
+
+    echo
+    echo "--- 模块目录 ---"
+    ls -d /usr/lib/*/calamares/modules 2>&1
+    ls /usr/lib/*/calamares/modules 2>/dev/null | head -40
+
+    echo
+    echo "--- 模块配置 ---"
+    ls /etc/calamares/modules 2>&1
+
+    echo
+    echo "--- branding ---"
+    ls -l /etc/calamares/branding/nadbine 2>&1
+
+    echo
+    echo "--- 启动器 ---"
+    ls -l /usr/local/bin/nadbine-install 2>&1
+    ls -l /usr/share/applications/calamares-install-debian.desktop 2>&1
+
+    echo
+    echo "--- 权限通道 ---"
+    sudo -n true >/dev/null 2>&1 && echo "sudo NOPASSWD: OK" || echo "sudo NOPASSWD: FAIL"
+    command -v pkexec >/dev/null 2>&1 && echo "pkexec: $(command -v pkexec)" || echo "pkexec: 缺失"
+    command -v zenity >/dev/null 2>&1 && echo "zenity: OK" || echo "zenity: 缺失（失败时不会有弹窗）"
+
+    echo
+    echo "--- live 根镜像 ---"
+    ls -l /run/live/rootfs/ 2>&1
+
+    echo
+    echo "--- 桌面 ---"
+    ls -l "${XDG_DESKTOP_DIR:-$HOME/Desktop}" 2>&1
+
+    echo
+    echo "--- 依赖包 ---"
+    for p in calamares calamares-settings-debian pkexec polkitd rsync; do
+        printf '%-28s ' "$p"
+        dpkg-query -W -f='${Status} ${Version}\n' "$p" 2>/dev/null || echo "未安装"
+    done
+} > "$OUT" 2>&1
+
+exit 0

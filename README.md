@@ -195,16 +195,19 @@ live 桌面里自带图形安装器 Calamares，可以把系统写进硬盘：
 - `unpackfs` 从 `/run/live/rootfs/filesystem.squashfs` 解包到目标分区（Debian 官方配置即此路径），安装速度接近磁盘写入速度，无需联网重装软件包。
 - `bootloader` 模块调用 `grub-install`：amd64 自动区分 UEFI / BIOS，arm64 走 `arm64-efi`；Debian 提供的 EFI helper 会处理无 NVRAM 的 fallback。
 - 免密启动靠 `/etc/polkit-1/rules.d/49-nadbine-installer.rules`（`sudo` 组 + `/usr/bin/calamares`、`/usr/bin/env ... calamares` 放行）。
-- 启动器 `/usr/local/bin/nadbine-install` 优先调用官方 `calamares-install-debian`，失败再退回 `pkexec env ... QT_QPA_PLATFORM=xcb`；全过程写 `/var/log/nadbine-install.log`。
+- 启动器 `/usr/local/bin/nadbine-install` **不依赖 Debian 的启动脚本**：依次尝试 `sudo -n`（live 默认免密，最可靠）→ `pkexec`（已配免密规则）→ 失败弹窗；全过程写 `/tmp/nadbine-install.log`。启动器在 git 里就是 `100755`，不依赖钩子补权限。
 - 桌面图标由 `calamares-settings-debian` 的 autostart 放置，`nadbine-trust-desktop` 负责 `gio set metadata::trusted true`，避免 GNOME「不受信任的启动器」导致双击无效。
+- 登录时 `nadbine-diag` 会自动把环境信息写入 `/tmp/nadbine-diag.txt`，排查时优先看它。
 
 **排查安装器启动问题**
 
 ```bash
-ls /usr/lib/*/calamares/modules | head        # 模块必须在这里
-grep '^branding:' /etc/calamares/settings.conf # 应为 branding: nadbine
-sudo nadbine-install -d                        # 前台调试运行
-tail -50 /var/log/nadbine-install.log
+cat /tmp/nadbine-diag.txt                        # 登录后自动生成的诊断快照
+sudo nadbine-install -d                          # 前台运行，报错直接可见
+tail -50 /tmp/nadbine-install.log
+ls -d /usr/lib/*/calamares/modules               # 模块必须在这里
+grep '^branding:' /etc/calamares/settings.conf   # 应为 branding: nadbine
+sudo -n true && echo "免密 sudo 正常"            # 启动器首选通道
 ```
 
 **首次实测建议**：先装到虚拟机（UTM/QEMU）验证 GRUB 与 GDM 正常，再装真机；分区步骤里若不确定就选「擦除磁盘」，它会自动建 ESP + 根分区。

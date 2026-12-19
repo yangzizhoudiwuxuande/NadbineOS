@@ -12,6 +12,8 @@ rsync
 squashfs-tools
 dconf-gsettings-backend
 libglib2.0-bin
+# 启动失败时的可见提示（启动器会依次尝试 zenity / gxmessage / xmessage）
+zenity
 
 # 目标磁盘操作
 parted

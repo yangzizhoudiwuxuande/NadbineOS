@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=NadbineOS Installer Diagnostics
+Comment=Collect installer diagnostics into /tmp/nadbine-diag.txt
+Exec=/usr/local/bin/nadbine-diag
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+OnlyShowIn=GNOME;
