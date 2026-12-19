@@ -16,6 +16,9 @@ dist/
 # 由 build.sh 按目标架构生成
 config/package-lists/nadbine-arch.list.chroot
 
+# 备用安装器（d-i）引导镜像，由 build.sh 下载
+config/includes.binary/install/
+
 # 自动生成的品牌位图（由 tools/gen-assets.py 产出）
 config/includes.chroot/usr/share/backgrounds/nadbine/*.png
 config/includes.chroot/usr/share/plymouth/themes/nadbine/*.png

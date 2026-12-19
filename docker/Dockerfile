@@ -18,6 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         rsync \
         python3 \
         ca-certificates \
+        curl \
         git \
     && if [ "$TARGETARCH" = "arm64" ]; then \
          apt-get install -y --no-install-recommends grub-efi-arm64-bin ; \

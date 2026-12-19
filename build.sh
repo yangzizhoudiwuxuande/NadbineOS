@@ -89,6 +89,24 @@ log "生成品牌资源（壁纸 / Logo / Plymouth）"
 mkdir -p config/includes.chroot
 python3 tools/gen-assets.py
 
+# ---------------------------------------------------------------- 1b. 备用安装器（d-i 引导镜像）
+# debian-installer-launcher 通过 kexec 从 live 介质根目录的 /install/ 启动 Debian 官方安装器，
+# 因此需要把 d-i 的 netboot 内核与 initrd 放进 ISO 根目录（download 到 includes.binary）。
+# 该安装器在安装过程中需联网下载软件包；失败不影响主构建（Calamares 仍是主安装器）。
+if [ "${DI_FALLBACK:-1}" = "1" ]; then
+  log "准备备用安装器：下载 d-i netboot 引导镜像（${ARCH}）"
+  DI_DIR="config/includes.binary/install"
+  mkdir -p "$DI_DIR"
+  DI_BASE="https://deb.debian.org/debian/dists/${DIST}/main/installer-${ARCH}/current/images/netboot/debian-installer/${ARCH}"
+  if curl -fsSL --retry 3 --connect-timeout 20 -o "$DI_DIR/vmlinuz" "${DI_BASE}/linux" \
+     && curl -fsSL --retry 3 --connect-timeout 20 -o "$DI_DIR/initrd.gz" "${DI_BASE}/initrd.gz"; then
+    log "备用安装器镜像就绪：$(du -h "$DI_DIR/vmlinuz" | cut -f1) + $(du -h "$DI_DIR/initrd.gz" | cut -f1)"
+  else
+    rm -f "$DI_DIR/vmlinuz" "$DI_DIR/initrd.gz"
+    log "警告：d-i 镜像下载失败，备用安装器将不可用（不影响主构建）"
+  fi
+fi
+
 # ---------------------------------------------------------------- 2. 清理
 if [ "$DO_CLEAN" -eq 1 ]; then
   log "清理历史构建产物"

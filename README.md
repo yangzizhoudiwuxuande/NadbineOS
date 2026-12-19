@@ -199,6 +199,14 @@ live 桌面里自带图形安装器 Calamares，可以把系统写进硬盘：
 - 桌面图标由 `calamares-settings-debian` 的 autostart 放置，`nadbine-trust-desktop` 负责 `gio set metadata::trusted true`，避免 GNOME「不受信任的启动器」导致双击无效。
 - 登录时 `nadbine-diag` 会自动把环境信息写入 `/tmp/nadbine-diag.txt`，排查时优先看它。
 
+**备用安装器（Debian 官方 d-i）**
+
+镜像同时打包了 `debian-installer-launcher`（应用菜单中显示为「安装 NadbineOS（传统安装器）」）。它通过 `kexec` 从 live 会话切换到 Debian 官方安装器，用于 Calamares 不可用时兜底：
+
+- 引导镜像由 `build.sh` 自动从 `deb.debian.org` 下载到 ISO 根目录的 `/install/vmlinuz` 与 `/install/initrd.gz`（`DI_FALLBACK=0` 可关闭）
+- 安装过程**需要联网**从 Debian 源下载软件包，界面为传统的文本/GTK 风格，品牌定制空间很小
+- 依赖 `kexec-tools`；虚拟机中若 kexec 失败，可重启后在引导菜单选择正常启动再重装
+
 **排查安装器启动问题**
 
 ```bash

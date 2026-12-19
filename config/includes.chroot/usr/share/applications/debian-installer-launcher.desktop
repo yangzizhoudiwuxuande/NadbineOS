@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Install NadbineOS (classic installer)
+Name[zh_CN]=安装 NadbineOS（传统安装器）
+Comment=Fallback installer using Debian Installer (requires network during install)
+Comment[zh_CN]=备用安装器，使用 Debian 官方安装器（安装过程需联网）
+Exec=/usr/sbin/debian-installer-launcher
+TryExec=/usr/sbin/debian-installer-launcher
+Icon=/usr/share/icons/debian-installer-launcher.png
+Terminal=true
+Categories=System;

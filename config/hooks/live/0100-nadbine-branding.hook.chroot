@@ -66,6 +66,14 @@ chmod 755 /usr/local/bin/nadbine-install \
           /usr/local/bin/nadbine-trust-desktop \
           /usr/local/bin/nadbine-diag 2>/dev/null || true
 chmod 755 /usr/share/applications/calamares-install-debian.desktop 2>/dev/null || true
+chmod 755 /usr/share/applications/debian-installer-launcher.desktop 2>/dev/null || true
+
+# 备用安装器（d-i）可用性自检：需要 ISO 根目录的 /install/vmlinuz 与 initrd.gz
+if [ -x /usr/sbin/debian-installer-launcher ]; then
+    echo "[NadbineOS] 备用安装器 debian-installer-launcher 已安装"
+else
+    echo "[NadbineOS] 提示: 未安装 debian-installer-launcher，仅能用 Calamares"
+fi
 
 # ---------------------------------------------------------------- 图标缓存
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
