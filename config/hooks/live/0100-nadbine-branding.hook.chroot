@@ -120,6 +120,20 @@ for f in /etc/default/grub /usr/sbin/grub-install /usr/sbin/grub-mkconfig; do
     [ -e "$f" ] || echo "[NadbineOS] 警告: 镜像内缺少 $f，安装后可能无法写入引导"
 done
 
+# ---------------------------------------------------------------- dpkg 状态自愈
+# 镜像里若有半配置/半安装状态的包，会被 unpackfs 原样带到目标系统，
+# 之后 Calamares 的 packages 模块执行 apt-get remove 就会以退出码 100 失败。
+dpkg --configure -a >/dev/null 2>&1 || echo "[NadbineOS] 警告: dpkg --configure -a 失败"
+DIRTY="$(dpkg -l | awk '$1 ~ /^i[FUWTH]$/ {print $2"("$1")"}' | tr '\n' ' ')"
+if [ -n "$DIRTY" ]; then
+    echo "[NadbineOS] 警告: 以下包状态不干净，可能导致安装收尾的 apt 失败: $DIRTY"
+    dpkg --configure -a
+    dpkg -l | awk '$1 ~ /^i[FUWTH]$/ {print $2"("$1")"}' | tr '\n' ' '
+    echo
+else
+    echo "[NadbineOS] dpkg 状态检查: 全部 clean"
+fi
+
 # ---------------------------------------------------------------- 图标缓存
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
     gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
