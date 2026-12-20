@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Surfing
+GenericName=Web Browser
+GenericName[zh_CN]=网页浏览器
+Comment=NadbineOS web browser
+Comment[zh_CN]=NadbineOS 专属浏览器
+Exec=/usr/local/bin/surfing %U
+Icon=surfing
+Terminal=false
+Categories=Network;WebBrowser;
+StartupNotify=true
+StartupWMClass=surfing
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+Keywords=web;browser;internet;浏览器;上网;

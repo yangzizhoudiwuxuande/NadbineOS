@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=About This Computer
+Name[zh_CN]=关于本机
+Comment=Show system information
+Comment[zh_CN]=查看系统与硬件信息
+Exec=/usr/local/bin/nadbine-about
+Icon=nadbine-about
+Terminal=false
+Categories=System;Settings;GTK;
+Keywords=about;system;info;关于;系统信息;硬件;

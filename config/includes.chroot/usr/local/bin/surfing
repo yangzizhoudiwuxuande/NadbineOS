@@ -1,0 +1,324 @@
+#!/usr/bin/python3
+# Surfing —— NadbineOS 专属浏览器 1.0
+#
+# 设计说明：
+#   浏览器引擎使用 Debian 自带的 WebKitGTK（gir1.2-webkit2-4.1），
+#   NadbineOS 自写全部外壳与交互：标签页、地址栏、起始页、下载处理、品牌样式。
+#   这样既保证网页兼容性，也避免从零维护一个渲染引擎。
+import os
+import sys
+import urllib.parse
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("WebKit2", "4.1")
+from gi.repository import Gtk, Gdk, Gio, GLib, Pango, WebKit2  # noqa: E402
+
+APP_NAME = "Surfing"
+APP_VERSION = "1.0"
+SEARCH_ENGINE = "https://duckduckgo.com/?q="
+HOME_HTML = """<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Surfing 起始页</title>
+<style>
+  :root {{ color-scheme: dark; }}
+  * {{ box-sizing: border-box; }}
+  body {{
+    margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 28px;
+    font-family: "Noto Sans CJK SC", "Noto Sans", system-ui, sans-serif;
+    color: #E8ECFF;
+    background: radial-gradient(circle at 30% 20%, #2B3A8F 0%, #121B3E 45%, #0A0F24 100%);
+  }}
+  .brand {{ display: flex; align-items: center; gap: 16px; }}
+  .logo {{
+    width: 64px; height: 64px; border-radius: 50%;
+    background: linear-gradient(135deg, #5B8CFF, #9B5BFF);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 34px; font-weight: 700; color: #fff;
+  }}
+  h1 {{ margin: 0; font-size: 40px; letter-spacing: 2px; font-weight: 600; }}
+  p.sub {{ margin: 0; color: #9AA7D6; font-size: 14px; letter-spacing: 4px; }}
+  form {{ width: min(620px, 84vw); }}
+  input[type=text] {{
+    width: 100%; padding: 16px 22px; font-size: 17px; color: #E8ECFF;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 999px; outline: none; transition: .18s;
+  }}
+  input[type=text]:focus {{ border-color: #5B8CFF; background: rgba(255,255,255,0.13); }}
+  .links {{ display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }}
+  a {{
+    color: #B9C6F5; text-decoration: none; font-size: 14px;
+    padding: 9px 18px; border-radius: 999px; background: rgba(255,255,255,0.06);
+  }}
+  a:hover {{ background: rgba(91,140,255,0.28); color: #fff; }}
+  footer {{ position: fixed; bottom: 18px; font-size: 12px; color: #6C7AA8; }}
+</style>
+</head>
+<body>
+  <div class="brand">
+    <div class="logo">N</div>
+    <div>
+      <h1>Surfing</h1>
+      <p class="sub">NADBINEOS BROWSER 1.0</p>
+    </div>
+  </div>
+  <form onsubmit="location.href='{search}'+encodeURIComponent(this.q.value);return false;">
+    <input type="text" name="q" placeholder="搜索或输入网址" autofocus>
+  </form>
+  <div class="links">
+    <a href="https://www.debian.org/">Debian</a>
+    <a href="https://wiki.debian.org/">Debian Wiki</a>
+    <a href="https://packages.debian.org/">软件包</a>
+    <a href="https://news.ycombinator.com/">Hacker News</a>
+  </div>
+  <footer>Surfing {version} · Powered by WebKitGTK · NadbineOS 1.0 (Dorado)</footer>
+</body>
+</html>
+"""
+
+
+def home_uri():
+    html = HOME_HTML.format(search=SEARCH_ENGINE, version=APP_VERSION)
+    return "data:text/html;charset=utf-8," + urllib.parse.quote(html)
+
+
+def normalize(text):
+    """把地址栏输入规范化为 URL；不是网址就走搜索。"""
+    text = text.strip()
+    if not text:
+        return home_uri()
+    if text.startswith(("http://", "https://", "file://", "about:", "data:")):
+        return text
+    if " " in text or "." not in text:
+        return SEARCH_ENGINE + urllib.parse.quote(text)
+    return "https://" + text
+
+
+class Tab:
+    """一个标签页：WebView + 对应的 Notebook 页。"""
+
+    def __init__(self, window, view):
+        self.window = window
+        self.view = view
+        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.progress = Gtk.ProgressBar()
+        self.progress.set_margin_top(0)
+        self.box.pack_start(self.progress, False, False, 0)
+        self.box.pack_start(view, True, True, 0)
+
+        self.tab_label = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.title_label = Gtk.Label(label="新标签页")
+        self.title_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self.title_label.set_width_chars(16)
+        close = Gtk.Button.new_from_icon_name("window-close-symbolic", Gtk.IconSize.MENU)
+        close.set_relief(Gtk.ReliefStyle.NONE)
+        close.connect("clicked", lambda *_: window.close_tab(self.box))
+        self.tab_label.pack_start(self.title_label, True, True, 0)
+        self.tab_label.pack_start(close, False, False, 0)
+        self.tab_label.show_all()
+        self.progress.hide()
+
+        view.connect("notify::title", self.on_title)
+        view.connect("load-changed", self.on_load_changed)
+        view.connect("notify::uri", lambda *_: window.sync_address(self))
+
+    def on_title(self, view, _param):
+        title = view.get_title() or "新标签页"
+        self.title_label.set_text(title)
+        if self.window.current_tab() is self:
+            self.window.set_title(f"{title} — {APP_NAME}")
+
+    def on_load_changed(self, view, event):
+        if event == WebKit2.LoadEvent.STARTED:
+            self.progress.show()
+            self.progress.pulse()
+        elif event == WebKit2.LoadEvent.FINISHED:
+            self.progress.hide()
+        elif event == WebKit2.LoadEvent.COMMITTED:
+            self.window.sync_address(self)
+
+
+class SurfingWindow(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title=f"{APP_NAME} {APP_VERSION}")
+        self.set_default_size(1280, 820)
+
+        header = Gtk.HeaderBar()
+        header.set_show_close_button(True)
+        header.props.title = f"{APP_NAME} {APP_VERSION}"
+        self.set_titlebar(header)
+
+        self.btn_back = self._nav_button("go-previous-symbolic", "后退", lambda *_: self.nav(self.current_view().go_back))
+        self.btn_forward = self._nav_button("go-next-symbolic", "前进", lambda *_: self.nav(self.current_view().go_forward))
+        self.btn_reload = self._nav_button("view-refresh-symbolic", "刷新", lambda *_: self.nav(self.current_view().reload))
+        self.btn_home = self._nav_button("go-home-symbolic", "起始页", lambda *_: self.current_view().load_uri(home_uri()))
+        for b in (self.btn_back, self.btn_forward, self.btn_reload, self.btn_home):
+            header.pack_start(b)
+
+        self.address = Gtk.Entry()
+        self.address.set_placeholder_text("搜索或输入网址")
+        self.address.set_width_chars(60)
+        self.address.connect("activate", self.on_address_activate)
+        header.set_custom_title(self.address)
+
+        btn_new = Gtk.Button.new_from_icon_name("tab-new-symbolic", Gtk.IconSize.BUTTON)
+        btn_new.set_tooltip_text("新标签页 (Ctrl+T)")
+        btn_new.connect("clicked", lambda *_: self.new_tab())
+        header.pack_end(btn_new)
+
+        menu_btn = Gtk.MenuButton()
+        menu_btn.set_image(Gtk.Image.new_from_icon_name("open-menu-symbolic", Gtk.IconSize.BUTTON))
+        menu = Gtk.Menu()
+
+        item_about = Gtk.MenuItem(label=f"关于 {APP_NAME}")
+        item_about.connect("activate", self.on_about)
+        menu.append(item_about)
+
+        item_quit = Gtk.MenuItem(label="退出")
+        item_quit.connect("activate", lambda *_: self.close())
+        menu.append(item_quit)
+
+        menu.show_all()
+        menu_btn.set_popup(menu)
+        header.pack_end(menu_btn)
+
+        self.notebook = Gtk.Notebook()
+        self.notebook.set_scrollable(True)
+        self.notebook.connect("switch-page", lambda *_: self.update_nav_buttons())
+        self.add(self.notebook)
+
+        self.connect("key-press-event", self.on_key)
+        self.connect("destroy", lambda *_: Gtk.main_quit())
+
+        self.new_tab()
+
+    # ------------------------------------------------------------ 工具方法
+    def _nav_button(self, icon, tip, cb):
+        btn = Gtk.Button.new_from_icon_name(icon, Gtk.IconSize.BUTTON)
+        btn.set_tooltip_text(tip)
+        btn.connect("clicked", cb)
+        return btn
+
+    def nav(self, action):
+        action()
+        GLib.idle_add(self.update_nav_buttons)
+
+    def current_tab(self):
+        page = self.notebook.get_nth_page(self.notebook.get_current_page())
+        return getattr(page, "_tab", None) if page else None
+
+    def current_view(self):
+        tab = self.current_tab()
+        return tab.view if tab else None
+
+    def new_tab(self, uri=None):
+        related = self.current_view()
+        view = WebKit2.WebView.new_with_related_view(related) if related else WebKit2.WebView()
+        settings = view.get_settings()
+        settings.set_property("enable-smooth-scrolling", True)
+        settings.set_property("enable-page-cache", True)
+        try:
+            settings.set_property("hardware-acceleration-policy", WebKit2.HardwareAccelerationPolicy.ALWAYS)
+        except Exception:
+            pass
+
+        tab = Tab(self, view)
+        tab.box._tab = tab
+        index = self.notebook.append_page(tab.box, tab.tab_label)
+        self.notebook.set_current_page(index)
+        tab.box.show_all()
+        tab.progress.hide()
+        view.load_uri(uri or home_uri())
+        self.update_nav_buttons()
+        return tab
+
+    def close_tab(self, page):
+        if self.notebook.get_n_pages() <= 1:
+            self.close()
+            return
+        self.notebook.remove_page(self.notebook.page_num(page))
+        self.update_nav_buttons()
+
+    def sync_address(self, tab):
+        if tab is not self.current_tab():
+            return
+        uri = tab.view.get_uri() or ""
+        if uri.startswith("data:"):
+            uri = ""
+        self.address.set_text(uri)
+        self.update_nav_buttons()
+
+    def update_nav_buttons(self):
+        view = self.current_view()
+        if not view:
+            return
+        self.btn_back.set_sensitive(view.can_go_back())
+        self.btn_forward.set_sensitive(view.can_go_forward())
+
+    # ------------------------------------------------------------ 事件
+    def on_address_activate(self, entry):
+        view = self.current_view()
+        if view:
+            view.load_uri(normalize(entry.get_text()))
+            view.grab_focus()
+
+    def on_key(self, _widget, event):
+        ctrl = bool(event.state & Gdk.ModifierType.CONTROL_MASK)
+        if not ctrl:
+            return False
+        key = Gdk.keyval_name(event.keyval) or ""
+        if key in ("t", "T"):
+            self.new_tab()
+            return True
+        if key in ("w", "W"):
+            tab = self.current_tab()
+            if tab:
+                self.close_tab(tab.box)
+            return True
+        if key in ("l", "L"):
+            self.address.grab_focus()
+            self.address.select_region(0, -1)
+            return True
+        if key in ("r", "R"):
+            self.current_view().reload()
+            return True
+        if key in ("q", "Q"):
+            self.close()
+            return True
+        return False
+
+    def on_about(self, *_args):
+        dialog = Gtk.AboutDialog(transient_for=self, modal=True)
+        dialog.set_program_name(APP_NAME)
+        dialog.set_version(APP_VERSION)
+        dialog.set_comments("NadbineOS 专属浏览器\n基于 WebKitGTK 引擎与自研外壳")
+        dialog.set_website("https://nadbineos.org/")
+        dialog.set_logo_icon_name("surfing")
+        dialog.run()
+        dialog.destroy()
+
+
+class SurfingApp(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="org.nadbineos.Surfing",
+                         flags=Gio.ApplicationFlags.FLAGS_NONE)
+
+    def do_activate(self):
+        if not self.get_active_window():
+            win = SurfingWindow(self)
+            win.show_all()
+            win.address.grab_focus()
+        self.get_active_window().present()
+
+
+def main():
+    app = SurfingApp()
+    app.run(sys.argv)
+
+
+if __name__ == "__main__":
+    main()

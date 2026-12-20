@@ -220,7 +220,31 @@ sudo -n true && echo "免密 sudo 正常"            # 启动器首选通道
 
 **首次实测建议**：先装到虚拟机（UTM/QEMU）验证 GRUB 与 GDM 正常，再装真机；分区步骤里若不确定就选「擦除磁盘」，它会自动建 ESP + 根分区。
 
-## 5. 定制指南
+## 5. 专属应用
+
+### Surfing 浏览器 1.0
+
+NadbineOS 自带浏览器，应用菜单/Dock 中名为 **Surfing**，并已设为系统默认浏览器。
+
+- **引擎**：Debian 自带的 WebKitGTK（`gir1.2-webkit2-4.1`，GTK3 API）。渲染与 JS 由 WebKit 负责，兼容性等同于 GNOME Web/Safari 系
+- **外壳自研**：标签页、地址栏（自动识别网址/搜索词）、前进后退、刷新、起始页、快捷键均由本仓库代码实现
+- **起始页**：深色品牌渐变 + 搜索框 + 常用链接，纯 data URI 渲染，无需联网资源
+- **快捷键**：`Ctrl+T` 新标签页、`Ctrl+W` 关闭标签、`Ctrl+L` 聚焦地址栏、`Ctrl+R` 刷新、`Ctrl+Q` 退出
+
+代码位置：`config/includes.chroot/usr/local/bin/surfing`（Python + PyGObject）
+包依赖：`config/package-lists/nadbine-apps.list.chroot`
+
+自定义外观只改文件顶部的 `HOME_HTML` 常量即可；换搜索引擎改 `SEARCH_ENGINE`。
+
+### 关于本机
+
+应用菜单 → 「关于本机」，或命令行 `nadbine-about`。显示发行版、内核、架构、主机名、处理器型号与线程数、内存、根分区占用、图形设备、桌面会话类型、运行时间、设备型号，并支持「复制信息」到剪贴板。
+
+数据全部来自 `/proc`、`/sys` 与 Python 标准库，不依赖 gnome-control-center。代码：`config/includes.chroot/usr/local/bin/nadbine-about`。
+
+> 注意：WebKitGTK 会额外占用约 150–250 MB 镜像空间（依赖 gstreamer 等），如需极小镜像可从 `nadbine-apps.list.chroot` 移除 `gir1.2-webkit2-4.1`（届时 Surfing 无法启动，「关于本机」不受影响）。
+
+## 6. 定制指南
 
 | 想改什么 | 改哪里 |
 | --- | --- |
@@ -236,7 +260,7 @@ sudo -n true && echo "免密 sudo 正常"            # 启动器首选通道
 | 引导菜单文字 | `config/hooks/live/0100-nadbine-bootmenu.hook.binary` |
 | 构建后处理 | `config/hooks/live/`（`.hook.chroot` 在根文件系统内，`.hook.binary` 在镜像目录内） |
 
-## 6. 持续集成（GitHub Actions）
+## 7. 持续集成（GitHub Actions）
 
 工作流文件：`.github/workflows/build-iso.yml`
 
@@ -251,7 +275,7 @@ sudo -n true && echo "免密 sudo 正常"            # 启动器首选通道
 
 > `ubuntu-24.04-arm` 是 GitHub 官方的 arm64 托管运行器，目前**公共仓库可用**。若你的仓库是私有的导致该运行器不可用，把 matrix 里 arm64 的 `runner` 改成 `ubuntu-latest` 即可（x86 上经 QEMU 模拟，构建时间成倍增加）。
 
-## 7. 已知限制与后续路线
+## 8. 已知限制与后续路线
 
 当前版本是**可启动、可安装的 live 系统**，但仍缺少：
 
@@ -261,7 +285,7 @@ sudo -n true && echo "免密 sudo 正常"            # 启动器首选通道
 - **安全启动**：UEFI 引导为未签名 GRUB，部分主板需关闭 Secure Boot；尚未接入 shim 签名链。
 - **多架构扩展**：目前支持 amd64 与 arm64；`riscv64`、`i386` 等需在 `build.sh` 的架构分支中补充内核与引导器映射（riscv64 还需 U-Boot/EFI 适配）。
 
-## 8. 许可
+## 9. 许可
 
 - 构建脚本、配置与品牌素材：由 NadbineOS 项目提供，可按需选择 MIT 或 GPL-3.0 发布（建议仓库根目录补充 `LICENSE`）。
 - 镜像内 Debian 组件遵循各自的自由软件许可；`non-free-firmware` 组件请遵守其原始授权，仅用于硬件驱动。

@@ -1,0 +1,188 @@
+#!/usr/bin/python3
+# 「关于本机」—— NadbineOS 系统信息面板
+#
+# 纯 Python + GTK3 实现，不依赖 gnome-control-center 的隐藏入口；
+# 由于很多信息来自 /proc 与 /sys，不需要额外的系统库。
+import os
+import platform
+import shutil
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk  # noqa: E402
+
+LOGO = "/usr/share/nadbine/branding/nadbine-logo.png"
+
+
+def read_file(path, default=""):
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def os_pretty_name():
+    for line in read_file("/etc/os-release").splitlines():
+        if line.startswith("PRETTY_NAME="):
+            return line.split("=", 1)[1].strip().strip('"')
+    return "NadbineOS"
+
+
+def cpu_model():
+    text = read_file("/proc/cpuinfo")
+    for line in text.splitlines():
+        if line.lower().startswith(("model name", "hardware", "cpu model")):
+            return line.split(":", 1)[1].strip()
+    return platform.processor() or "未知"
+
+
+def memory_info():
+    data = {}
+    for line in read_file("/proc/meminfo").splitlines():
+        key, _, value = line.partition(":")
+        data[key.strip()] = int(value.split()[0]) if value.split() else 0
+    total = data.get("MemTotal", 0) / 1024 / 1024
+    avail = data.get("MemAvailable", 0) / 1024 / 1024
+    return total, avail
+
+
+def gpu_name():
+    drm = "/sys/class/drm"
+    if not os.path.isdir(drm):
+        return "未检测到（可能是虚拟机）"
+    for card in sorted(os.listdir(drm)):
+        if not card.startswith("card") or "-" in card:
+            continue
+        vendor = read_file(f"{drm}/{card}/device/vendor")
+        device = read_file(f"{drm}/{card}/device/device")
+        if vendor:
+            return f"{card}  PCI {vendor}:{device}"
+    return "未检测到（可能是虚拟机）"
+
+
+def uptime_text():
+    try:
+        seconds = float(read_file("/proc/uptime").split()[0])
+    except (IndexError, ValueError):
+        return "未知"
+    hours, rest = divmod(int(seconds), 3600)
+    minutes = rest // 60
+    return f"{hours} 小时 {minutes} 分钟"
+
+
+def collect():
+    total_mem, avail_mem = memory_info()
+    try:
+        root_total, _, root_free = shutil.disk_usage("/")
+        disk = f"共 {root_total / 1024 ** 3:.1f} GB，可用 {root_free / 1024 ** 3:.1f} GB"
+    except OSError:
+        disk = "未知"
+
+    session = os.environ.get("XDG_SESSION_TYPE", "未知")
+    desktop = os.environ.get("XDG_CURRENT_DESKTOP", "未知")
+    kernel = platform.release()
+
+    rows = [
+        ("发行版", os_pretty_name()),
+        ("内核版本", kernel),
+        ("系统架构", platform.machine()),
+        ("主机名", platform.node()),
+        ("处理器", cpu_model()),
+        ("处理器核心", f"{os.cpu_count()} 线程"),
+        ("内存", f"共 {total_mem:.1f} GB，可用 {avail_mem:.1f} GB"),
+        ("磁盘（根分区）", disk),
+        ("图形设备", gpu_name()),
+        ("桌面会话", f"{desktop}（{session}）"),
+        ("运行时间", uptime_text()),
+        ("设备型号", read_file("/sys/class/dmi/id/product_name", read_file("/proc/device-tree/model", "未知"))),
+    ]
+    return rows
+
+
+class AboutWindow(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="关于本机")
+        self.set_default_size(660, 640)
+        self.set_border_width(0)
+
+        header = Gtk.HeaderBar()
+        header.set_show_close_button(True)
+        header.props.title = "关于本机"
+        header.props.subtitle = "NadbineOS 系统信息"
+        self.set_titlebar(header)
+
+        self.rows = collect()
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.add(outer)
+
+        # ---------------------------------------------------- 顶部品牌区
+        hero = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        hero.set_border_width(28)
+        hero.get_style_context().add_class("view")
+
+        if os.path.exists(LOGO):
+            image = Gtk.Image.new_from_file(LOGO)
+            image.set_pixel_size(96)
+            hero.pack_start(image, False, False, 0)
+
+        title = Gtk.Label()
+        title.set_markup("<span size='xx-large' weight='bold'>NadbineOS</span>")
+        hero.pack_start(title, False, False, 0)
+
+        subtitle = Gtk.Label(label="1.0 (Dorado) · 基于 Debian 13")
+        subtitle.get_style_context().add_class("dim-label")
+        hero.pack_start(subtitle, False, False, 0)
+
+        outer.pack_start(hero, False, False, 0)
+        outer.pack_start(Gtk.Separator(), False, False, 0)
+
+        # ---------------------------------------------------- 信息表
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        grid = Gtk.Grid(column_spacing=24, row_spacing=14)
+        grid.set_border_width(24)
+        for i, (key, value) in enumerate(self.rows):
+            k = Gtk.Label(label=key, xalign=0)
+            k.get_style_context().add_class("dim-label")
+            v = Gtk.Label(label=value, xalign=0)
+            v.set_selectable(True)
+            v.set_line_wrap(True)
+            grid.attach(k, 0, i, 1, 1)
+            grid.attach(v, 1, i, 1, 1)
+        scroll.add(grid)
+        outer.pack_start(scroll, True, True, 0)
+
+        # ---------------------------------------------------- 底部按钮
+        bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        bar.set_border_width(16)
+        bar.set_halign(Gtk.Align.END)
+
+        btn_copy = Gtk.Button(label="复制信息")
+        btn_copy.connect("clicked", self.on_copy)
+        bar.pack_start(btn_copy, False, False, 0)
+
+        btn_close = Gtk.Button(label="关闭")
+        btn_close.connect("clicked", lambda *_: self.close())
+        bar.pack_start(btn_close, False, False, 0)
+
+        outer.pack_start(Gtk.Separator(), False, False, 0)
+        outer.pack_start(bar, False, False, 0)
+
+        self.connect("destroy", lambda *_: Gtk.main_quit())
+
+    def on_copy(self, *_args):
+        text = "\n".join(f"{k}: {v}" for k, v in self.rows)
+        Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(text, -1)
+        self.set_title("关于本机 —— 已复制")
+
+
+def main():
+    win = AboutWindow()
+    win.show_all()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

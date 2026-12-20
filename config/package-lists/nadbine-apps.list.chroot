@@ -1,0 +1,9 @@
+# NadbineOS 专属应用：Surfing 浏览器与「关于本机」
+# Surfting 的引擎来自 WebKitGTK（4.1 API，GTK3），外壳与交互由本仓库实现
+python3-gi
+gir1.2-gtk-3.0
+gir1.2-webkit2-4.1
+# SVG 图标渲染
+librsvg2-common
+# GTK3 应用常见辅助（文件选择、打印等对话框）
+libgtk-3-0
