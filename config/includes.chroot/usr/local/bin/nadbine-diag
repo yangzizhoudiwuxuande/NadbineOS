@@ -1,7 +1,15 @@
 #!/bin/sh
 # NadbineOS 安装器诊断：登录时静默收集环境信息到 /tmp/nadbine-diag.txt
 # 安装器出问题时，把这个文件内容发出来即可定位
-OUT=/tmp/nadbine-diag.txt
+OUT=""
+for d in "${TMPDIR:-/tmp}" /var/tmp "$HOME"; do
+    [ -d "$d" ] || continue
+    if ( : >"$d/nadbine-diag.txt" ) 2>/dev/null; then
+        OUT="$d/nadbine-diag.txt"
+        break
+    fi
+done
+[ -n "$OUT" ] || exit 0
 
 {
     echo "==== NadbineOS 安装器诊断 $(date -Is) ===="

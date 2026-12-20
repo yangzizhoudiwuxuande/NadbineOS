@@ -5,16 +5,33 @@
 #   1. 已是 root → 直接启动
 #   2. sudo -n（live-config 默认给 live 用户 NOPASSWD，无需授权框，最可靠）
 #   3. pkexec + polkit（已配置免密规则）
-# 失败时一定给出可见提示，并把全过程写入 /tmp/nadbine-install.log
+# 失败时一定给出可见提示。
+#
+# 注意：日志必须「尽力而为」，绝不能用 `exec >>log`。一旦重定向失败，
+# 非交互式 shell 会直接退出，表现为「点了没反应」且没有任何错误输出。
 set -u
 
-LOG=/tmp/nadbine-install.log
-: > "$LOG" 2>/dev/null || LOG=/dev/null
-exec >>"$LOG" 2>&1
-echo "=== $(date -Is) nadbine-install: uid=$(id -u) args=($*)"
+LOG=""
+log_init() {
+    for d in "${TMPDIR:-/tmp}" /var/tmp "$HOME"; do
+        [ -d "$d" ] || continue
+        if ( : >>"$d/nadbine-install.log" ) 2>/dev/null; then
+            LOG="$d/nadbine-install.log"
+            return 0
+        fi
+    done
+    return 1
+}
+log() {
+    [ -n "$LOG" ] && printf '%s\n' "$*" >>"$LOG" 2>/dev/null
+    printf '%s\n' "$*"
+}
+
+log_init || true
+log "=== $(date -Is) nadbine-install: uid=$(id -u) log=${LOG:-无} args=($*)"
 
 notify() {
-    echo "[错误] $*"
+    log "[错误] $*"
     command -v zenity >/dev/null 2>&1 && { zenity --error --title="NadbineOS 安装器" --text="$*" 2>/dev/null; return 0; }
     command -v gxmessage >/dev/null 2>&1 && { gxmessage -title "NadbineOS 安装器" "$*" 2>/dev/null; return 0; }
     command -v xmessage >/dev/null 2>&1 && { xmessage -title "NadbineOS 安装器" "$*" 2>/dev/null; return 0; }
@@ -26,42 +43,43 @@ notify() {
 [ -x /usr/bin/calamares ] || { notify "未找到 /usr/bin/calamares。安装器组件未正确打包，请重新构建镜像。"; exit 1; }
 [ -f /etc/calamares/settings.conf ] || { notify "缺少 /etc/calamares/settings.conf。请确认已安装 calamares-settings-debian。"; exit 1; }
 
-MODULE_DIR="$(ls -d /usr/lib/*/calamares/modules 2>/dev/null | head -n1)"
+MODULE_DIR="$(ls -d /usr/lib/*/calamares/modules 2>/dev/null | head -n1 || true)"
 [ -n "$MODULE_DIR" ] || { notify "未找到 Calamares 模块目录（/usr/lib/<multiarch>/calamares/modules）。"; exit 1; }
-echo "模块目录: $MODULE_DIR"
+log "模块目录: $MODULE_DIR"
 
 ENV_ARGS="DISPLAY=${DISPLAY:-:0} XAUTHORITY=${XAUTHORITY:-$HOME/.Xauthority} \
 XDG_RUNTIME_DIR=/run/user/$(id -u) QT_QPA_PLATFORM=xcb LANG=${LANG:-zh_CN.UTF-8}"
 
 # ---------------------------------------------------------------- 1. root
 if [ "$(id -u)" -eq 0 ]; then
+    log "已是 root，直接启动 calamares"
     exec /usr/bin/calamares "$@"
 fi
 
 # ---------------------------------------------------------------- 2. sudo 免密
 if sudo -n true 2>/dev/null; then
-    echo "使用 sudo -n 启动"
+    log "使用 sudo -n 启动"
     # shellcheck disable=SC2086
     sudo -n env $ENV_ARGS /usr/bin/calamares "$@"
     RC=$?
     [ "$RC" -eq 0 ] && exit 0
-    echo "sudo 启动失败，退出码 $RC，尝试 pkexec"
+    log "sudo 启动失败，退出码 $RC，尝试 pkexec"
 fi
 
 # ---------------------------------------------------------------- 3. pkexec
 if command -v pkexec >/dev/null 2>&1; then
-    echo "使用 pkexec 启动"
+    log "使用 pkexec 启动"
     # shellcheck disable=SC2086
     pkexec /usr/bin/env $ENV_ARGS /usr/bin/calamares "$@"
     RC=$?
     [ "$RC" -eq 0 ] && exit 0
-    echo "pkexec 启动失败，退出码 $RC"
+    log "pkexec 启动失败，退出码 $RC"
     notify "无法获得管理员权限启动安装器（退出码 $RC）。
 请在终端执行：sudo nadbine-install -d
-日志：$LOG"
+日志：${LOG:-无}"
     exit "$RC"
 fi
 
 notify "缺少 sudo / pkexec，无法以管理员身份启动安装器。
-日志：$LOG"
+日志：${LOG:-无}"
 exit 1
