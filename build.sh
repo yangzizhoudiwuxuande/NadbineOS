@@ -62,14 +62,19 @@ fi
 # ---------------------------------------------------------------- 架构差异
 # amd64：BIOS(isolinux) + UEFI(GRUB)，内核 linux-image-amd64
 # arm64：仅 UEFI(GRUB AA64)，内核 linux-image-arm64（syslinux 不支持 arm64）
+# 说明：除 *-bin（生成引导器用）外，还必须包含可「安装」的 grub 元包，
+# 否则 calamares-bootloader-config 在目标系统里 apt install 会失败，
+# 目标也缺少 /etc/default/grub 与 /boot/grub（安装阶段会报 Directory nonexistent）。
 case "$ARCH" in
   amd64)
-    ARCH_PKGS="linux-image-amd64 grub-efi-amd64-bin grub-pc-bin"
+    ARCH_PKGS="linux-image-amd64 grub-efi-amd64-bin grub-efi-amd64 grub-pc-bin grub-pc grub-common"
     BOOTLOADERS="syslinux grub-efi"
+    GRUB_EFI_PKG="grub-efi-amd64"
     ;;
   arm64)
-    ARCH_PKGS="linux-image-arm64 grub-efi-arm64-bin"
+    ARCH_PKGS="linux-image-arm64 grub-efi-arm64-bin grub-efi-arm64 grub-common"
     BOOTLOADERS="grub-efi"
+    GRUB_EFI_PKG="grub-efi-arm64"
     ;;
   *)
     die "不支持的架构: $ARCH（可选 amd64 / arm64）"

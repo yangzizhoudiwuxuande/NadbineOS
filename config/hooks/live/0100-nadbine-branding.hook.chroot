@@ -87,6 +87,34 @@ else
     echo "[NadbineOS] 提示: 未安装 debian-installer-launcher，仅能用 Calamares"
 fi
 
+# ---------------------------------------------------------------- 修正引导器包名
+# Debian 的 calamares-bootloader-config 在目标系统里执行 apt install grub-efi，
+# 而 grub-efi 只在 x86 存在；arm64 必须用 grub-efi-arm64，否则安装阶段直接失败：
+#   E: Package 'grub-efi' has no installation candidate
+#   sed: can't read .../etc/default/grub: No such file or directory
+HELPER=/usr/share/calamares/helpers/calamares-bootloader-config
+DEB_ARCH="$(dpkg --print-architecture)"
+case "$DEB_ARCH" in
+    arm64) GRUB_EFI_PKG=grub-efi-arm64 ;;
+    amd64) GRUB_EFI_PKG=grub-efi-amd64 ;;
+    *)     GRUB_EFI_PKG="" ;;
+esac
+
+if [ -n "$GRUB_EFI_PKG" ] && [ -f "$HELPER" ]; then
+    cp -f "$HELPER" "${HELPER}.orig"
+    # 只替换「独立的」grub-efi，避免破坏 grub-efi-arm64 / grub-efi-amd64 等已有名字
+    sed -i -E "s/(^|[^-a-zA-Z0-9_])grub-efi([^-a-zA-Z0-9_]|\$)/\1${GRUB_EFI_PKG}\2/g" "$HELPER"
+    echo "[NadbineOS] 已把引导器包名 grub-efi 修正为 ${GRUB_EFI_PKG}（架构 ${DEB_ARCH}）"
+    grep -n "$GRUB_EFI_PKG" "$HELPER" | head -3
+else
+    echo "[NadbineOS] 提示: 未找到 $HELPER，跳过引导器包名修正"
+fi
+
+# 目标系统里必须已有 grub 及其默认配置，否则 grub-mkconfig 会因 /boot/grub 不存在失败
+for f in /etc/default/grub /usr/sbin/grub-install /usr/sbin/grub-mkconfig; do
+    [ -e "$f" ] || echo "[NadbineOS] 警告: 镜像内缺少 $f，安装后可能无法写入引导"
+done
+
 # ---------------------------------------------------------------- 图标缓存
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
     gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
