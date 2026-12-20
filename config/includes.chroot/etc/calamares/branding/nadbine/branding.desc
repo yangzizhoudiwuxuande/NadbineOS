@@ -2,6 +2,10 @@
 ---
 componentName: nadbine
 
+# Calamares 3.3 起 slideshow 为必需键，缺失会导致
+# ERROR: FATAL ... key not found: slideshow 并直接退出
+slideshow: "show.qml"
+
 strings:
     productName: "NadbineOS"
     shortProductName: "NadbineOS"

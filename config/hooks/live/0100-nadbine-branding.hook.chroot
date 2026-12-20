@@ -42,6 +42,18 @@ if [ -d "$INSTALLER_BRAND" ]; then
     cp -f "$BRANDING/nadbine-logo.png" "$INSTALLER_BRAND/logo.png" 2>/dev/null || true
     if [ -f "$WALLPAPER_DIR/wallpaper-1080p.png" ]; then
         cp -f "$WALLPAPER_DIR/wallpaper-1080p.png" "$INSTALLER_BRAND/welcome.png"
+        # show.qml 引用的幻灯片背景
+        cp -f "$WALLPAPER_DIR/wallpaper-1080p.png" "$INSTALLER_BRAND/slide1.png"
+    fi
+    # Calamares 3.3 要求 branding.desc 含 slideshow 键，且对应 QML 必须存在，否则 FATAL 退出
+    if ! grep -q '^slideshow:' "$INSTALLER_BRAND/branding.desc"; then
+        echo "[NadbineOS] 警告: branding.desc 缺少 slideshow 键，安装器会 FATAL 退出"
+    fi
+    if [ ! -f "$INSTALLER_BRAND/show.qml" ]; then
+        echo "[NadbineOS] 警告: 缺少 $INSTALLER_BRAND/show.qml"
+        # 兜底：借用 Debian 官方幻灯片，保证安装器至少能启动
+        [ -f /etc/calamares/branding/debian/show.qml ] && \
+            cp -f /etc/calamares/branding/debian/show.qml "$INSTALLER_BRAND/show.qml"
     fi
 fi
 
