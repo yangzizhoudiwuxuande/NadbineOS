@@ -203,6 +203,11 @@ def main() -> None:
     wall_dir = os.path.join(OUT, "usr/share/backgrounds/nadbine")
     ply_dir = os.path.join(OUT, "usr/share/plymouth/themes/nadbine")
 
+    # 目录可能不存在：backgrounds 目录里的历史文件都被 .gitignore 排除，
+    # 全新克隆的仓库里没有该目录，直接 copyfile 会报 FileNotFoundError
+    for d in (brand_dir, wall_dir, ply_dir, os.path.join(OUT, "usr/share/pixmaps")):
+        os.makedirs(d, exist_ok=True)
+
     # 壁纸：优先使用 assets/wallpaper.png（用户提供的成品图），否则生成渐变图
     custom = os.path.isfile(CUSTOM_WALLPAPER)
     if custom:
