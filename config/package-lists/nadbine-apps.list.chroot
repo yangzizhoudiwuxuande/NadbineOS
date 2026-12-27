@@ -7,3 +7,11 @@ gir1.2-webkit2-4.1
 librsvg2-common
 # GTK3 应用常见辅助（文件选择、打印等对话框）
 libgtk-3-0
+
+# Wave 音乐播放器：GStreamer 播放引擎与常用解码器
+gir1.2-gstreamer-1.0
+gstreamer1.0-plugins-base
+gstreamer1.0-plugins-good
+gstreamer1.0-plugins-ugly
+gstreamer1.0-libav
+gstreamer1.0-pulseaudio

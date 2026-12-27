@@ -236,6 +236,26 @@ NadbineOS 自带浏览器，应用菜单/Dock 中名为 **Surfing**，并已设�
 
 自定义外观只改文件顶部的 `HOME_HTML` 常量即可；换搜索引擎改 `SEARCH_ENGINE`。
 
+### Nadbine 文件（文件管理器）
+
+应用菜单 → 「文件管理器」，并已注册为 `inode/directory` 的默认处理程序（在浏览器里点「打开文件夹」会用它）。
+
+- 侧边栏书签：主目录、桌面、文档、下载、音乐、图片、视频、回收站、根目录
+- 历史前进/后退、路径栏直接输入跳转、上级目录、显示隐藏文件
+- 列表显示图标、名称、大小、修改时间；双击打开文件夹或用默认程序打开文件
+- 右键菜单：打开、用 Surfing 打开、重命名、移到回收站（调用 `gio trash`）、复制路径、新建文件夹、刷新
+- 快捷键：`Alt+←/→`、`F5` 刷新、`F2` 重命名、`Delete` 移到回收站
+
+### Wave（音乐播放器）
+
+应用菜单 → 「音乐播放器」。GStreamer `playbin` 负责解码，界面与播放列表自研。
+
+- 添加单个/多个音乐文件或整个文件夹（递归扫描 mp3/flac/ogg/opus/m4a/wav/wma/ape 等）
+- 播放/暂停、上一首/下一首、进度拖动、音量；播放结束自动下一首
+- 自动读取标签里的标题与艺术家并更新列表与窗口标题
+- 快捷键：`空格` 播放暂停、`←/→` 上下首
+- 依赖 `gstreamer1.0-plugins-{base,good,ugly}`、`gstreamer1.0-libav`、`gstreamer1.0-pulseaudio`，保证 mp3/aac 等专有格式可播
+
 ### 关于本机
 
 应用菜单 → 「关于本机」，或命令行 `nadbine-about`。显示发行版、内核、架构、主机名、处理器型号与线程数、内存、根分区占用、图形设备、桌面会话类型、运行时间、设备型号，并支持「复制信息」到剪贴板。
@@ -250,7 +270,7 @@ NadbineOS 自带浏览器，应用菜单/Dock 中名为 **Surfing**，并已设�
 | --- | --- |
 | 增删软件包 | `config/package-lists/*.list.chroot`，一行一个包名 |
 | 版本号 | `VERSION`、`config/includes.chroot/etc/os-release`、`build.sh` 中的 `CODENAME` |
-| 壁纸 / Logo / 开机画面 | `tools/gen-assets.py` 中的配色常量与绘制函数，改完 `make assets` |
+| 壁纸 / Logo / 开机画面 | 换壁纸：替换 `assets/wallpaper.png`（构建时自动用于桌面、GRUB、Plymouth）；Logo 与配色在 `tools/gen-assets.py` |
 | 默认壁纸、主题、任务栏图标 | `config/includes.chroot/etc/dconf/db/nadbine.d/00-nadbine-defaults` |
 | 登录界面 | `config/includes.chroot/etc/gdm3/greeter.dconf-defaults` |
 | 终端欢迎语 | `config/includes.chroot/etc/issue` |

@@ -26,6 +26,9 @@ import zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "config", "includes.chroot")
 
+# 自定义壁纸：存在 assets/wallpaper.png 时优先使用它，不再生成渐变壁纸
+CUSTOM_WALLPAPER = os.path.join(ROOT, "assets", "wallpaper.png")
+
 # NadbineOS 品牌色
 BG_TOP = (0x06, 0x0A, 0x18)
 BG_BOTTOM = (0x12, 0x1B, 0x3E)
@@ -200,12 +203,21 @@ def main() -> None:
     wall_dir = os.path.join(OUT, "usr/share/backgrounds/nadbine")
     ply_dir = os.path.join(OUT, "usr/share/plymouth/themes/nadbine")
 
-    # 壁纸
-    write_png(os.path.join(wall_dir, "wallpaper.png"), 2560, 1440, wallpaper_pixel(2560, 1440))
-    write_png(os.path.join(wall_dir, "wallpaper-1080p.png"), 1920, 1080, wallpaper_pixel(1920, 1080))
+    # 壁纸：优先使用 assets/wallpaper.png（用户提供的成品图），否则生成渐变图
+    custom = os.path.isfile(CUSTOM_WALLPAPER)
+    if custom:
+        for name in ("wallpaper.png", "wallpaper-1080p.png"):
+            shutil.copyfile(CUSTOM_WALLPAPER, os.path.join(wall_dir, name))
+        print("  复制   assets/wallpaper.png → 桌面壁纸 / GRUB 背景")
+    else:
+        write_png(os.path.join(wall_dir, "wallpaper.png"), 2560, 1440, wallpaper_pixel(2560, 1440))
+        write_png(os.path.join(wall_dir, "wallpaper-1080p.png"), 1920, 1080, wallpaper_pixel(1920, 1080))
 
     # Plymouth 素材
-    write_png(os.path.join(ply_dir, "background.png"), 1920, 1080, wallpaper_pixel(1920, 1080))
+    if custom:
+        shutil.copyfile(CUSTOM_WALLPAPER, os.path.join(ply_dir, "background.png"))
+    else:
+        write_png(os.path.join(ply_dir, "background.png"), 1920, 1080, wallpaper_pixel(1920, 1080))
     write_png(os.path.join(ply_dir, "logo.png"), 240, 240, solid_pixel(240))
 
     # 品牌 Logo

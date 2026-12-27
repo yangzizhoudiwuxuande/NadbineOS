@@ -1,0 +1,417 @@
+#!/usr/bin/python3
+# Nadbine 文件 —— NadbineOS 文件管理器 1.0
+#
+# 功能：侧边栏书签、历史前进/后退、路径栏、图标+详情列表、双击打开、
+#       右键菜单（打开 / 新建文件夹 / 重命名 / 移到回收站 / 复制路径）、
+#       显示隐藏文件、键盘快捷键。
+import os
+import shutil
+import time
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk, Gio, GLib, Pango  # noqa: E402
+
+APP_NAME = "Nadbine 文件"
+APP_VERSION = "1.0"
+
+COL_ICON, COL_NAME, COL_SIZE, COL_MTIME, COL_PATH, COL_ISDIR = range(6)
+
+
+def human_size(n, isdir=False):
+    if isdir:
+        return "文件夹"
+    units = ["B", "KB", "MB", "GB", "TB"]
+    v = float(n)
+    for u in units:
+        if v < 1024 or u == units[-1]:
+            return f"{v:.0f} {u}" if u == "B" else f"{v:.1f} {u}"
+        v /= 1024
+    return str(n)
+
+
+def file_icon(name, isdir):
+    if isdir:
+        return "folder"
+    ext = os.path.splitext(name)[1].lower()
+    table = {
+        ".mp3": "audio-x-generic", ".flac": "audio-x-generic", ".ogg": "audio-x-generic",
+        ".m4a": "audio-x-generic", ".wav": "audio-x-generic",
+        ".png": "image-x-generic", ".jpg": "image-x-generic", ".jpeg": "image-x-generic",
+        ".gif": "image-x-generic", ".webp": "image-x-generic", ".svg": "image-x-generic",
+        ".mp4": "video-x-generic", ".mkv": "video-x-generic", ".webm": "video-x-generic",
+        ".pdf": "application-pdf", ".zip": "package-x-generic", ".gz": "package-x-generic",
+        ".xz": "package-x-generic", ".deb": "package-x-generic",
+        ".txt": "text-x-generic", ".md": "text-x-generic", ".py": "text-x-script",
+        ".sh": "text-x-script", ".iso": "application-x-cd-image",
+    }
+    return table.get(ext, "text-x-generic")
+
+
+def bookmarks():
+    home = os.path.expanduser("~")
+    items = [("主目录", home, "user-home")]
+    for label, sub, icon in (
+        ("桌面", "Desktop", "user-desktop"),
+        ("文档", "Documents", "folder-documents"),
+        ("下载", "Downloads", "folder-download"),
+        ("音乐", "Music", "folder-music"),
+        ("图片", "Pictures", "folder-pictures"),
+        ("视频", "Videos", "folder-videos"),
+        ("回收站", ".local/share/Trash/files", "user-trash"),
+    ):
+        items.append((label, os.path.join(home, sub), icon))
+    items.append(("根目录", "/", "drive-harddisk"))
+    return [(l, p, i) for l, p, i in items]
+
+
+class FilesWindow(Gtk.Window):
+    def __init__(self):
+        super().__init__(title=APP_NAME)
+        self.set_default_size(1080, 700)
+
+        self.history = []
+        self.history_pos = -1
+        self.show_hidden = False
+
+        header = Gtk.HeaderBar()
+        header.set_show_close_button(True)
+        header.props.title = APP_NAME
+        header.props.subtitle = "文件管理器"
+        self.set_titlebar(header)
+
+        self.btn_back = self._nav("go-previous-symbolic", "后退 (Alt+←)", self.on_back)
+        self.btn_forward = self._nav("go-next-symbolic", "前进 (Alt+→)", self.on_forward)
+        self.btn_up = self._nav("go-up-symbolic", "上级目录", self.on_up)
+        for b in (self.btn_back, self.btn_forward, self.btn_up):
+            header.pack_start(b)
+
+        self.path_entry = Gtk.Entry()
+        self.path_entry.set_width_chars(60)
+        self.path_entry.connect("activate", self.on_path_activate)
+        header.set_custom_title(self.path_entry)
+
+        self.btn_hidden = Gtk.ToggleButton()
+        self.btn_hidden.set_image(Gtk.Image.new_from_icon_name("view-reveal-symbolic", Gtk.IconSize.BUTTON))
+        self.btn_hidden.set_tooltip_text("显示隐藏文件")
+        self.btn_hidden.connect("toggled", self.on_toggle_hidden)
+        header.pack_end(self.btn_hidden)
+
+        btn_reload = self._nav("view-refresh-symbolic", "刷新 (F5)", lambda *_: self.reload())
+        header.pack_end(btn_reload)
+
+        # ------------------------------------------------------------ 布局
+        split = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+
+        sidebar = Gtk.ListBox()
+        sidebar.set_size_request(190, -1)
+        for label, path, icon in bookmarks():
+            row = Gtk.ListBoxRow()
+            box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            box.set_border_width(8)
+            box.pack_start(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU), False, False, 0)
+            box.pack_start(Gtk.Label(label=label, xalign=0), True, True, 0)
+            row.add(box)
+            row.path = path
+            sidebar.add(row)
+        sidebar.connect("row-activated", lambda _lb, row: self.navigate(getattr(row, "path", None)))
+        sidebar_win = Gtk.ScrolledWindow()
+        sidebar_win.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sidebar_win.add(sidebar)
+        split.pack_start(sidebar_win, False, False, 0)
+        split.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 0)
+
+        self.store = Gtk.ListStore(str, str, str, str, str, bool)
+        self.view = Gtk.TreeView(model=self.store)
+        self.view.set_tooltip_column(COL_NAME)
+
+        col_icon = Gtk.TreeViewColumn("")
+        r_icon = Gtk.CellRendererPixbuf()
+        col_icon.pack_start(r_icon, False)
+        col_icon.add_attribute(r_icon, "icon-name", COL_ICON)
+        self.view.append_column(col_icon)
+
+        r_text = Gtk.CellRendererText()
+        r_text.set_property("ellipsize", Pango.EllipsizeMode.END)
+        col_name = Gtk.TreeViewColumn("名称", r_text, text=COL_NAME)
+        col_name.set_expand(True)
+        self.view.append_column(col_name)
+
+        self.view.append_column(Gtk.TreeViewColumn("大小", Gtk.CellRendererText(), text=COL_SIZE))
+        self.view.append_column(Gtk.TreeViewColumn("修改时间", Gtk.CellRendererText(), text=COL_MTIME))
+
+        self.view.connect("row-activated", self.on_row_activated)
+        self.view.connect("button-press-event", self.on_button_press)
+        self.view.connect("key-press-event", self.on_key)
+
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroll.add(self.view)
+        split.pack_start(scroll, True, True, 0)
+
+        self.status = Gtk.Label(label="")
+        self.status.set_xalign(0)
+        self.status.set_margin_start(10)
+        self.status.set_margin_end(10)
+        self.status.set_margin_top(4)
+        self.status.set_margin_bottom(6)
+        self.status.get_style_context().add_class("dim-label")
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        outer.pack_start(split, True, True, 0)
+        outer.pack_start(Gtk.Separator(), False, False, 0)
+        outer.pack_start(self.status, False, False, 0)
+        self.add(outer)
+
+        self.connect("key-press-event", self.on_key)
+        self.connect("destroy", lambda *_: Gtk.main_quit())
+
+        self.navigate(os.path.expanduser("~"), record=False)
+
+    # ------------------------------------------------------------ 通用
+    def _nav(self, icon, tip, cb):
+        b = Gtk.Button.new_from_icon_name(icon, Gtk.IconSize.BUTTON)
+        b.set_tooltip_text(tip)
+        b.connect("clicked", cb)
+        return b
+
+    @property
+    def current(self):
+        return self.history[self.history_pos] if self.history_pos >= 0 else os.path.expanduser("~")
+
+    def navigate(self, path, record=True):
+        if not path:
+            return
+        path = os.path.abspath(os.path.expanduser(path))
+        if not os.path.isdir(path):
+            self.status.set_text(f"无法打开：{path}")
+            return
+        if record:
+            self.history = self.history[: self.history_pos + 1] + [path]
+            self.history_pos = len(self.history) - 1
+        self.path_entry.set_text(path)
+        self.load_dir(path)
+
+    def reload(self):
+        self.load_dir(self.current)
+
+    def load_dir(self, path):
+        self.store.clear()
+        entries = []
+        try:
+            with os.scandir(path) as it:
+                for e in it:
+                    if not self.show_hidden and e.name.startswith("."):
+                        continue
+                    entries.append(e)
+        except PermissionError:
+            self.status.set_text(f"没有权限访问 {path}")
+            return
+        except FileNotFoundError:
+            self.status.set_text(f"目录不存在：{path}")
+            return
+
+        def sort_key(e):
+            try:
+                return (not e.is_dir(follow_symlinks=False), e.name.lower())
+            except OSError:
+                return (True, e.name.lower())
+
+        for e in sorted(entries, key=sort_key):
+            try:
+                st = e.stat(follow_symlinks=False)
+                isdir = e.is_dir(follow_symlinks=False)
+                mtime = time.strftime("%Y-%m-%d %H:%M", time.localtime(st.st_mtime))
+                size = human_size(st.st_size, isdir)
+            except OSError:
+                isdir, size, mtime = False, "?", "?"
+            self.store.append([file_icon(e.name, isdir), e.name, size, mtime,
+                               e.path, isdir])
+
+        n_dirs = sum(1 for r in self.store if r[COL_ISDIR])
+        n_files = len(self.store) - n_dirs
+        self.status.set_text(f"{path}　·　{n_dirs} 个文件夹，{n_files} 个文件")
+        self.set_title(f"{os.path.basename(path) or '/'} — {APP_NAME}")
+        self.btn_back.set_sensitive(self.history_pos > 0)
+        self.btn_forward.set_sensitive(self.history_pos < len(self.history) - 1)
+        self.btn_up.set_sensitive(path != "/")
+
+    # ------------------------------------------------------------ 交互
+    def selected(self):
+        model, it = self.view.get_selection().get_selected()
+        if not it:
+            return None
+        return (model.get_value(it, COL_PATH), model.get_value(it, COL_ISDIR))
+
+    def open_path(self, path, isdir):
+        if isdir:
+            self.navigate(path)
+            return
+        try:
+            Gio.AppInfo.launch_default_for_uri("file://" + path, None)
+        except GLib.Error as exc:
+            self.status.set_text(f"无法打开 {os.path.basename(path)}：{exc.message}")
+
+    def on_row_activated(self, _view, path, _col):
+        it = self.store.get_iter(path)
+        self.open_path(self.store.get_value(it, COL_PATH), self.store.get_value(it, COL_ISDIR))
+
+    def on_path_activate(self, entry):
+        self.navigate(entry.get_text())
+
+    def on_back(self, *_args):
+        if self.history_pos > 0:
+            self.history_pos -= 1
+            self.navigate(self.history[self.history_pos], record=False)
+
+    def on_forward(self, *_args):
+        if self.history_pos < len(self.history) - 1:
+            self.history_pos += 1
+            self.navigate(self.history[self.history_pos], record=False)
+
+    def on_up(self, *_args):
+        self.navigate(os.path.dirname(self.current.rstrip("/")) or "/")
+
+    def on_toggle_hidden(self, btn):
+        self.show_hidden = btn.get_active()
+        self.reload()
+
+    def on_button_press(self, widget, event):
+        if event.button != 3:
+            return False
+        path_info = widget.get_path_at_pos(int(event.x), int(event.y))
+        menu = Gtk.Menu()
+
+        if path_info:
+            tree_path = path_info[0]
+            self.view.get_selection().select_path(tree_path)
+            it = self.store.get_iter(tree_path)
+            target = self.store.get_value(it, COL_PATH)
+            isdir = self.store.get_value(it, COL_ISDIR)
+
+            item = Gtk.MenuItem(label="打开")
+            item.connect("activate", lambda *_: self.open_path(target, isdir))
+            menu.append(item)
+
+            if not isdir:
+                item = Gtk.MenuItem(label="用 Surfing 打开")
+                item.connect("activate", lambda *_: self._open_with_surfing(target))
+                menu.append(item)
+
+            item = Gtk.MenuItem(label="重命名…")
+            item.connect("activate", lambda *_: self.rename(target))
+            menu.append(item)
+
+            item = Gtk.MenuItem(label="移到回收站")
+            item.connect("activate", lambda *_: self.trash(target))
+            menu.append(item)
+
+            item = Gtk.MenuItem(label="复制路径")
+            item.connect("activate", lambda *_: Gtk.Clipboard.get(
+                Gdk.SELECTION_CLIPBOARD).set_text(target, -1))
+            menu.append(item)
+            menu.append(Gtk.SeparatorMenuItem())
+
+        item = Gtk.MenuItem(label="在此新建文件夹")
+        item.connect("activate", lambda *_: self.new_folder())
+        menu.append(item)
+
+        item = Gtk.MenuItem(label="刷新")
+        item.connect("activate", lambda *_: self.reload())
+        menu.append(item)
+
+        menu.show_all()
+        menu.popup_at_pointer(event)
+        return True
+
+    def _open_with_surfing(self, path):
+        try:
+            Gio.AppInfo.create_from_commandline(
+                f"surfing file://{path}", "Surfing", Gio.AppInfoCreateFlags.NONE
+            ).launch([], None)
+        except GLib.Error:
+            self.open_path(path, False)
+
+    def new_folder(self):
+        parent = self.current
+        name = self._prompt("新建文件夹", "文件夹名称：", "未命名文件夹")
+        if not name:
+            return
+        try:
+            os.mkdir(os.path.join(parent, name))
+        except OSError as exc:
+            self.status.set_text(f"创建失败：{exc.strerror}")
+        self.reload()
+
+    def rename(self, target):
+        new = self._prompt("重命名", "新名称：", os.path.basename(target))
+        if not new or new == os.path.basename(target):
+            return
+        try:
+            os.rename(target, os.path.join(os.path.dirname(target), new))
+        except OSError as exc:
+            self.status.set_text(f"重命名失败：{exc.strerror}")
+        self.reload()
+
+    def trash(self, target):
+        try:
+            gio_file = Gio.File.new_for_path(target)
+            if gio_file.trash(None):
+                self.status.set_text(f"已移到回收站：{os.path.basename(target)}")
+            else:
+                shutil.rmtree(target) if os.path.isdir(target) else os.remove(target)
+        except (GLib.Error, OSError) as exc:
+            self.status.set_text(f"删除失败：{exc}")
+        self.reload()
+
+    def _prompt(self, title, label, default=""):
+        dlg = Gtk.Dialog(title=title, transient_for=self, modal=True)
+        dlg.add_buttons("取消", Gtk.ResponseType.CANCEL, "确定", Gtk.ResponseType.OK)
+        box = dlg.get_content_area()
+        box.set_spacing(8)
+        box.set_border_width(12)
+        box.add(Gtk.Label(label=label, xalign=0))
+        entry = Gtk.Entry()
+        entry.set_text(default)
+        entry.select_region(0, -1)
+        box.add(entry)
+        dlg.show_all()
+        result = dlg.run()
+        text = entry.get_text().strip()
+        dlg.destroy()
+        return text if result == Gtk.ResponseType.OK else None
+
+    def on_key(self, _widget, event):
+        key = Gdk.keyval_name(event.keyval) or ""
+        alt = bool(event.state & Gdk.ModifierType.MOD1_MASK)
+        if alt and key == "Left":
+            self.on_back()
+            return True
+        if alt and key == "Right":
+            self.on_forward()
+            return True
+        if key == "F5":
+            self.reload()
+            return True
+        if key == "Delete":
+            sel = self.selected()
+            if sel:
+                self.trash(sel[0])
+            return True
+        if key == "F2":
+            sel = self.selected()
+            if sel:
+                self.rename(sel[0])
+            return True
+        return False
+
+
+def main():
+    win = FilesWindow()
+    win.show_all()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

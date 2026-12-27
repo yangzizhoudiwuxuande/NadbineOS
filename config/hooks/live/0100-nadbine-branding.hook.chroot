@@ -81,8 +81,9 @@ chmod 755 /usr/share/applications/calamares-install-debian.desktop 2>/dev/null |
 chmod 755 /usr/share/applications/debian-installer-launcher.desktop 2>/dev/null || true
 
 # ---------------------------------------------------------------- 专属应用
-# Surfing 浏览器与「关于本机」需要可执行位
-chmod 755 /usr/local/bin/surfing /usr/local/bin/nadbine-about 2>/dev/null || true
+# Surfing 浏览器、文件管理器、音乐播放器、关于本机需要可执行位
+chmod 755 /usr/local/bin/surfing /usr/local/bin/nadbine-about \
+          /usr/local/bin/nadbine-files /usr/local/bin/nadbine-music 2>/dev/null || true
 
 # 把 Surfing 设为系统默认浏览器（写入系统级 mimeapps，作用于所有用户）
 if [ -f /usr/share/applications/surfing.desktop ]; then
@@ -93,8 +94,9 @@ x-scheme-handler/http=surfing.desktop
 x-scheme-handler/https=surfing.desktop
 text/html=surfing.desktop
 application/xhtml+xml=surfing.desktop
+inode/directory=nadbine-files.desktop
 MIME
-    echo "[NadbineOS] Surfing 已设为默认浏览器"
+    echo "[NadbineOS] Surfing 已设为默认浏览器，Nadbine 文件已设为默认文件管理器"
 fi
 
 # 备用安装器（d-i）可用性自检：需要 ISO 根目录的 /install/vmlinuz 与 initrd.gz

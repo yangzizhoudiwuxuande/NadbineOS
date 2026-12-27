@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Nadbine Files
+Name[zh_CN]=文件管理器
+GenericName=File Manager
+Comment=Browse and manage your files
+Comment[zh_CN]=浏览与管理文件
+Exec=/usr/local/bin/nadbine-files %U
+Icon=nadbine-files
+Terminal=false
+Categories=System;FileManager;Utility;GTK;
+StartupNotify=true
+MimeType=inode/directory;
+Keywords=files;folder;manager;文件;文件夹;资源管理器;

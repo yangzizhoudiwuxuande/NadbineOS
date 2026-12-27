@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Wave
+Name[zh_CN]=音乐播放器
+GenericName=Music Player
+Comment=Play your music collection
+Comment[zh_CN]=播放本地音乐
+Exec=/usr/local/bin/nadbine-music %U
+Icon=nadbine-music
+Terminal=false
+Categories=AudioVideo;Audio;Player;GTK;
+StartupNotify=true
+MimeType=audio/mpeg;audio/x-mpeg;audio/flac;audio/ogg;audio/x-vorbis+ogg;audio/mp4;audio/x-wav;audio/opus;
+Keywords=music;audio;player;音乐;播放器;
